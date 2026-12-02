@@ -97,19 +97,24 @@ export function App() {
         ? '제주'
         : regionTitle || '내 주변';
   const sync = useSyncedShootPoints(regionName, session.uid, session.ready);
+  /** 지도·점수에는 지금 지역 지점만 쓰고, 내 자리 목록은 계정 전체를 둡니다. */
+  const regionPoints = useMemo(
+    () => sync.points.filter((point) => point.region === regionName),
+    [sync.points, regionName],
+  );
 
   const ranked = useMemo(
     () =>
       rankPlaces({
         spots,
-        points: sync.points,
+        points: regionPoints,
         scene,
         center,
         radiusKm: prefs.radiusKm,
         windowKind,
         now,
       }),
-    [spots, sync.points, scene, center, prefs.radiusKm, windowKind, now],
+    [spots, regionPoints, scene, center, prefs.radiusKm, windowKind, now],
   );
   const rankedSpots = ranked.flatMap((place) => (place.spot ? [place.spot] : []));
   const sightChoices = useMemo<SightChoice[]>(
@@ -437,7 +442,7 @@ export function App() {
                   if (role === 'subject') setSubjectPlace((place) => move(place));
                 }}
                 external={{
-                  points: sync.points,
+                  points: regionPoints,
                   mode: sync.mode,
                   error: sync.error,
                   addPoint: sync.addPoint,
