@@ -6,6 +6,22 @@
     "database": "geuttae-places",
     "location": "asia-northeast3"
   },
+  "functions": [
+    {
+      "source": "functions",
+      "codebase": "photo-hint",
+      "ignore": [
+        "node_modules",
+        ".git",
+        "firebase-debug.log",
+        "firebase-debug.*.log",
+        "*.local"
+      ],
+      "predeploy": [
+        "npm --prefix \"$RESOURCE_DIR\" run build"
+      ]
+    }
+  ],
   "auth": {
     "providers": {
       "emailPassword": true

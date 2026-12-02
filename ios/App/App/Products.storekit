@@ -1,0 +1,70 @@
+{
+  "identifier" : "GeuttaePoints",
+  "nonRenewingSubscriptions" : [
+
+  ],
+  "products" : [
+    {
+      "displayPrice" : "1000",
+      "familyShareable" : false,
+      "internalID" : "POINTS10",
+      "localizations" : [
+        {
+          "description" : "AI 일정 분석 10포인트",
+          "displayName" : "10포인트",
+          "locale" : "ko_KR"
+        }
+      ],
+      "productID" : "com.anyplan75.geuttae.points.10",
+      "referenceName" : "AI Points 10",
+      "type" : "Consumable"
+    },
+    {
+      "displayPrice" : "10000",
+      "familyShareable" : false,
+      "internalID" : "POINTS100",
+      "localizations" : [
+        {
+          "description" : "AI 일정 분석 100포인트 (보너스 별도 지급)",
+          "displayName" : "100포인트",
+          "locale" : "ko_KR"
+        }
+      ],
+      "productID" : "com.anyplan75.geuttae.points.100",
+      "referenceName" : "AI Points 100",
+      "type" : "Consumable"
+    },
+    {
+      "displayPrice" : "100000",
+      "familyShareable" : false,
+      "internalID" : "POINTS1000",
+      "localizations" : [
+        {
+          "description" : "AI 일정 분석 1000포인트 (보너스 별도 지급)",
+          "displayName" : "1000포인트",
+          "locale" : "ko_KR"
+        }
+      ],
+      "productID" : "com.anyplan75.geuttae.points.1000",
+      "referenceName" : "AI Points 1000",
+      "type" : "Consumable"
+    }
+  ],
+  "settings" : {
+    "_applicationInternalID" : "6824320241",
+    "_developerTeamID" : "ZJYZ656BL8",
+    "_failTransactionsEnabled" : false,
+    "_locale" : "ko_KR",
+    "_storefront" : "KOR",
+    "_storeKitErrors" : [
+
+    ]
+  },
+  "subscriptionGroups" : [
+
+  ],
+  "version" : {
+    "major" : 3,
+    "minor" : 0
+  }
+}

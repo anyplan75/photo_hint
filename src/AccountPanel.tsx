@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { PRICE_LABEL, useAiPoints } from './ai-points';
+import { PointsShop } from './PointsShop';
 import { authErrorText, type Session } from './session';
 
 type Mode = 'login' | 'signup';
@@ -58,7 +59,7 @@ export function AccountPanel({ session }: { session: Session }) {
           <span>내 포인트</span>
           {!points.ready || points.balance === null ? '확인 중…' : `${points.balance}포인트`}
         </p>
-        <p className="note">충전(결제)은 곧 준비됩니다. 지금은 테스트 포인트로 분석을 확인합니다.</p>
+        <PointsShop loggedIn />
         <p className="note">로그아웃해도 계정에 올라간 촬영 지점은 서버에 남습니다.</p>
         <button className="ghost slim" type="button" data-account-logout disabled={busy} onClick={() => void session.signOutUser()}>
           로그아웃
@@ -110,6 +111,7 @@ export function AccountPanel({ session }: { session: Session }) {
         </button>
       </form>
       {error && <p className="note error">{error}</p>}
+      <PointsShop loggedIn={false} />
       <p className="note">로그인하지 않으면 이 브라우저에만 남고, 그 복사본은 계정을 덮어쓰지 않습니다.</p>
     </section>
   );
