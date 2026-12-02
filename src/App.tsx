@@ -9,6 +9,7 @@ import { PhoneSim } from './PhoneSim';
 import { GuidePanel } from './GuidePanel';
 import { PublicNotes } from './PublicNotes';
 import { MyPlaces } from './MyPlaces';
+import { EventsPanel } from './EventsPanel';
 import { emptyRoad, type AddressHit, type RoadOverlay } from './map-tools';
 import { RankList } from './RankList';
 import { RoadTools } from './RoadTools';
@@ -40,7 +41,7 @@ import {
 } from './storage';
 import { useSyncedShootPoints } from './use-shoot-points';
 
-type Tab = 'map' | 'ar' | 'book' | 'mine' | 'settings';
+type Tab = 'map' | 'ar' | 'book' | 'events' | 'mine' | 'settings';
 
 const START = { lat: 33.390542, lng: 126.556513 };
 
@@ -82,6 +83,8 @@ export function App() {
   const [urlDraft, setUrlDraft] = useState('');
   const [urlError, setUrlError] = useState<string | null>(null);
   const [sceneOverride, setSceneOverride] = useState<SceneChoice | null>(null);
+  const [scheduleFocusId, setScheduleFocusId] = useState<string | null>(null);
+  const [scheduleToken, setScheduleToken] = useState(0);
   const generation = useRef(0);
   const radiusRef = useRef(prefs.radiusKm);
   const centerRef = useRef(center);
@@ -334,10 +337,20 @@ export function App() {
     };
     try {
       await sync.addPoint(point);
-      setStatus(`${place.name} 자리를 내 자리로 저장했습니다.`);
+      setStatus(`${place.name} 자리를 내 자리로 저장했습니다. 촬영 일정을 만듭니다.`);
+      setScheduleFocusId(point.id);
+      setScheduleToken((token) => token + 1);
+      setTab('mine');
     } catch {
       setStatus('계정에 저장하지 못했습니다. 다시 시도해 주세요.');
     }
+  }
+
+  function afterPointSaved(point: ShootPoint) {
+    setScheduleFocusId(point.id);
+    setScheduleToken((token) => token + 1);
+    setTab('mine');
+    setStatus(`${point.name} 저장 · 촬영 일정을 분석합니다.`);
   }
 
   function addReference(event: FormEvent) {
@@ -448,6 +461,7 @@ export function App() {
                   addPoint: sync.addPoint,
                   removePoint: sync.removePoint,
                 }}
+                onPointSaved={afterPointSaved}
                 rim={skyRim}
                 onAddress={setAddressHit}
                 sensor={optics?.sensor}
@@ -607,9 +621,25 @@ export function App() {
             onRemove={removeReference}
           />
         )}
+        {shown === 'events' && (
+          <EventsPanel
+            now={now}
+            saved={sync.points}
+            onOpenMap={(place) => {
+              setUseMyLocation(false);
+              setCenter({ lat: place.lat, lng: place.lng });
+              setRegionTitle(place.name);
+              setFly({ lat: place.lat, lng: place.lng, token: Date.now() });
+              setTab('map');
+              void refresh(place.lat, place.lng, place.name);
+            }}
+          />
+        )}
         {shown === 'mine' && (
           <MyPlaces
             points={sync.points}
+            focusPointId={scheduleFocusId}
+            scheduleToken={scheduleToken}
             onAnalyze={openPoint}
             onDelete={(point) => {
               void sync.removePoint(point.id);
@@ -632,6 +662,7 @@ function Nav({ tab, onTab, includeAr = false }: { tab: Tab; onTab: (tab: Tab) =>
     { id: 'map', label: '지도' },
     ...(includeAr ? [{ id: 'ar' as const, label: 'AR' }] : []),
     { id: 'book', label: '참고' },
+    { id: 'events', label: '이벤트' },
     { id: 'mine', label: '내 자리' },
     { id: 'settings', label: '설정' },
   ];
