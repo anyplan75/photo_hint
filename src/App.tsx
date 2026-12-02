@@ -640,6 +640,7 @@ export function App() {
             points={sync.points}
             focusPointId={scheduleFocusId}
             scheduleToken={scheduleToken}
+            uid={session.uid}
             onAnalyze={openPoint}
             onDelete={(point) => {
               void sync.removePoint(point.id);
