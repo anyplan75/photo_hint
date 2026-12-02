@@ -71,6 +71,7 @@ export function ShootMap({
   onDrag,
   selectRequest = null,
   external = null,
+  onPointSaved,
   road = null,
   sight = null,
   bindCenter,
@@ -109,6 +110,8 @@ export function ShootMap({
     addPoint: (point: ShootPoint) => Promise<void>;
     removePoint: (id: string) => Promise<void>;
   } | null;
+  /** 이름을 붙여 저장한 직후입니다. 촬영 일정을 만들 때 씁니다. */
+  onPointSaved?: (point: ShootPoint) => void;
   /** 주소 위치, 길에 붙인 점, 두 지점 사이 길입니다. 지도 위 조작 칸은 아닙니다. */
   road?: RoadOverlay | null;
   /** 작가·대상·능선입니다. 조작 칸은 지도 밖에 둡니다. */
@@ -565,6 +568,7 @@ export function ShootMap({
       setDraft(null);
       setName('');
       setPointError(null);
+      onPointSaved?.(point);
     } catch {
       setPointError('계정에 저장하지 못했습니다. 다시 시도해 주세요.');
     }

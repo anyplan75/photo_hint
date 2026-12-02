@@ -1432,6 +1432,26 @@ button:focus-visible, input:focus-visible {
 .scene-choices, .row-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .book .account-panel { margin-top: 12px; }
 
+.place-schedule { border-color: color-mix(in srgb, var(--gold) 35%, var(--line)); }
+.schedule-slots {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.schedule-slots li {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--card-2);
+  border: 1px solid var(--line);
+}
+.schedule-slots strong { display: block; color: var(--gold); }
+.schedule-slots .book-link { margin-top: 6px; }
+
+.events-panel .book-card .field-btn { margin-top: 10px; }
+
 .spot-map,
 .spot-map.leaflet-container {
   height: 240px;

@@ -29,6 +29,9 @@ const MISSING: AiConnection = {
   detail: '인공지능이 연결되지 않았습니다. 암호가 없습니다. 자리와 사진 글은 만들지 않습니다.',
 };
 
+/** 일정·자리 분석에 쓸 짧은 미연결 안내입니다. */
+export const GEMINI_UNCONNECTED = '미연결';
+
 function readKey(): string {
   return (import.meta.env?.VITE_GEMINI_API_KEY ?? '').trim();
 }
@@ -42,6 +45,36 @@ export function hasGeminiKey(): boolean {
 export function aiAvailability(): AiConnection {
   if (!hasGeminiKey()) return MISSING;
   return { state: 'checking', detail: '인공지능 암호가 있습니다. 같은 주소로 연결을 확인하는 중입니다.' };
+}
+
+/**
+ * JSON 스키마로 한 번 묻습니다. 암호가 없으면 호출하지 않습니다.
+ * 일정처럼 이미 계산된 후보만 고르게 할 때 씁니다.
+ */
+export async function askGeminiJson(
+  system: string,
+  script: string,
+  schema: Record<string, unknown>,
+  signal: AbortSignal,
+): Promise<{ status: AiConnection; text: string }> {
+  const key = readKey();
+  if (!key) return { status: { state: 'missing', detail: GEMINI_UNCONNECTED }, text: '' };
+  let failure: AiConnection | null = null;
+  for (const model of MODELS) {
+    if (signal.aborted) return { status: MISSING, text: '' };
+    const rich = await postModelCustom(model, system, script, key, signal, schema);
+    if (rich.kind === 'text' && rich.text.trim()) {
+      return { status: { state: 'connected', detail: '인공지능이 연결되었습니다.' }, text: rich.text };
+    }
+    if (rich.kind === 'fail') failure = rich.status;
+    else failure = emptyAfterRetry();
+    const plain = await postModelCustom(model, system, script, key, signal, null);
+    if (plain.kind === 'text' && plain.text.trim()) {
+      return { status: { state: 'connected', detail: '인공지능이 연결되었습니다.' }, text: plain.text };
+    }
+    if (plain.kind === 'fail') failure = plain.status;
+  }
+  return { status: failure ?? emptyAfterRetry(), text: '' };
 }
 
 /**
@@ -144,6 +177,30 @@ async function postModel(
   signal: AbortSignal,
   jsonMode: boolean,
 ): Promise<{ kind: 'text'; text: string } | { kind: 'empty' } | { kind: 'fail'; status: AiConnection }> {
+  return postModelCustom(
+    model,
+    '너는 촬영 자리 안내자다. 사용자가 준 이름만 순서를 정한다. 새 장소와 그림 주소는 만들지 마라. JSON만 써라. 키는 order.',
+    script,
+    apiKey,
+    signal,
+    jsonMode
+      ? {
+          type: 'OBJECT',
+          properties: { order: { type: 'ARRAY', items: { type: 'STRING' } } },
+          required: ['order'],
+        }
+      : null,
+  );
+}
+
+async function postModelCustom(
+  model: string,
+  system: string,
+  script: string,
+  apiKey: string,
+  signal: AbortSignal,
+  schema: Record<string, unknown> | null,
+): Promise<{ kind: 'text'; text: string } | { kind: 'empty' } | { kind: 'fail'; status: AiConnection }> {
   const url = `${ENDPOINT}/${model}:generateContent`;
   let response: Response;
   try {
@@ -155,26 +212,16 @@ async function postModel(
         'x-goog-api-key': apiKey,
       },
       body: JSON.stringify({
-        systemInstruction: {
-          parts: [
-            {
-              text: '너는 촬영 자리 안내자다. 사용자가 준 이름만 순서를 정한다. 새 장소와 그림 주소는 만들지 마라. JSON만 써라. 키는 order.',
-            },
-          ],
-        },
+        systemInstruction: { parts: [{ text: system }] },
         contents: [{ role: 'user', parts: [{ text: script }] }],
         generationConfig: {
           temperature: 0.2,
-          maxOutputTokens: 1024,
-          ...(jsonMode
+          maxOutputTokens: 2048,
+          ...(schema
             ? {
                 responseMimeType: 'application/json',
                 thinkingConfig: { thinkingBudget: 0 },
-                responseSchema: {
-                  type: 'OBJECT',
-                  properties: { order: { type: 'ARRAY', items: { type: 'STRING' } } },
-                  required: ['order'],
-                },
+                responseSchema: schema,
               }
             : {}),
         },
