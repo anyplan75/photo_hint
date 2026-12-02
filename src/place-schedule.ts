@@ -45,24 +45,41 @@ export interface PlaceScheduleResult {
   lat: number;
   lng: number;
   status: AiConnection;
+  /** 포인트·로그인 안내. 없으면 과금 없음(미연결 무료 후보 등). */
+  billingNote: string | null;
+  /** true면 Gemini를 실제로 호출했고 성공해 포인트 소비를 확정해야 합니다. */
+  aiCharged: boolean;
   ridgeNote: string | null;
   facts: ScheduleFact[];
   slots: ScheduleSlot[];
   builtAt: string;
 }
 
+export interface PlaceScheduleOptions {
+  now?: Date;
+  /**
+   * Gemini를 부를지 결정합니다.
+   * - allow: 호출
+   * - block: 호출하지 않고 결정론 후보만(포인트 부족·미로그인 등)
+   * 암호가 없으면 이 값과 관계없이 미연결 무료 경로입니다.
+   */
+  aiAccess?: { allow: true } | { allow: false; detail: string };
+}
+
 /** 자리 좌표의 해·달·별·능선 사실만 모아 짧은 촬영 일정을 만듭니다. 새 장소 이름은 만들지 않습니다. */
 export async function buildPlaceSchedule(
   point: ShootPoint,
   signal: AbortSignal,
-  now = new Date(),
+  options: PlaceScheduleOptions = {},
 ): Promise<PlaceScheduleResult> {
+  const now = options.now ?? new Date();
   const ridge = await probeRidge(point.lat, point.lng, now, signal);
   if (signal.aborted) {
-    return emptyResult(point, { state: 'missing', detail: GEMINI_UNCONNECTED }, ridge.note);
+    return emptyResult(point, { state: 'missing', detail: GEMINI_UNCONNECTED }, ridge.note, null);
   }
   const facts = collectFacts(point.lat, point.lng, now, ridge);
   if (!hasGeminiKey()) {
+    // 미연결: 포인트 차감 없이 계산된 후보만 무료로 둡니다.
     const fallback = facts.slice(0, 5).map((fact) => slotFromFact(fact, point.name, fact.note));
     const result: PlaceScheduleResult = {
       pointId: point.id,
@@ -70,6 +87,27 @@ export async function buildPlaceSchedule(
       lat: point.lat,
       lng: point.lng,
       status: { state: 'missing', detail: GEMINI_UNCONNECTED },
+      billingNote: '인공지능 미연결 · 포인트 차감 없음(계산된 후보만)',
+      aiCharged: false,
+      ridgeNote: ridge.note,
+      facts,
+      slots: fallback,
+      builtAt: new Date().toISOString(),
+    };
+    rememberSchedule(result);
+    return result;
+  }
+
+  if (options.aiAccess && !options.aiAccess.allow) {
+    const fallback = facts.slice(0, 5).map((fact) => slotFromFact(fact, point.name, fact.note));
+    const result: PlaceScheduleResult = {
+      pointId: point.id,
+      placeName: point.name,
+      lat: point.lat,
+      lng: point.lng,
+      status: { state: 'rejected', detail: '포인트 부족 또는 로그인 필요 · AI 분석 생략' },
+      billingNote: options.aiAccess.detail,
+      aiCharged: false,
       ridgeNote: ridge.note,
       facts,
       slots: fallback,
@@ -116,11 +154,12 @@ export async function buildPlaceSchedule(
   );
 
   if (signal.aborted) {
-    return emptyResult(point, { state: 'missing', detail: GEMINI_UNCONNECTED }, ridge.note);
+    return emptyResult(point, { state: 'missing', detail: GEMINI_UNCONNECTED }, ridge.note, null);
   }
 
   const byId = new Map(facts.map((fact) => [fact.id, fact]));
   const slots = parsePicks(asked.text, byId, point.name);
+  const aiCharged = asked.status.state === 'connected' && slots.length > 0;
   const result: PlaceScheduleResult = {
     pointId: point.id,
     placeName: point.name,
@@ -134,6 +173,8 @@ export async function buildPlaceSchedule(
           : slots.length > 0
             ? { state: 'connected', detail: '계산된 후보로 일정을 채웠습니다.' }
             : asked.status,
+    billingNote: aiCharged ? 'AI 분석 1회 · 1포인트 차감' : 'AI 분석 실패 · 포인트 환급',
+    aiCharged,
     ridgeNote: ridge.note,
     facts,
     slots:
@@ -373,13 +414,20 @@ function slotFromFact(fact: ScheduleFact, placeName: string, why: string): Sched
   };
 }
 
-function emptyResult(point: ShootPoint, status: AiConnection, ridgeNote: string | null): PlaceScheduleResult {
+function emptyResult(
+  point: ShootPoint,
+  status: AiConnection,
+  ridgeNote: string | null,
+  billingNote: string | null,
+): PlaceScheduleResult {
   return {
     pointId: point.id,
     placeName: point.name,
     lat: point.lat,
     lng: point.lng,
     status,
+    billingNote,
+    aiCharged: false,
     ridgeNote,
     facts: [],
     slots: [],

@@ -23,6 +23,19 @@ service cloud.firestore {
       allow update: if isOwner(userId) && isValidPlace(pointId) && keptIdentity();
       allow delete: if isOwner(userId);
     }
+
+    // 자료 모양
+    // 묶음 이름: photo_hint_ai_points / {사용자 아이디}
+    // [photo_hint]_ AI 일정 분석 포인트. 일반 유저는 잔액을 올릴 수 없고,
+    // 예약(balance-1, held+1) · 확정(held-1) · 실패 환급(balance+1, held-1)만 허용합니다.
+    // 충전·시드는 관리자(콘솔/Admin)만 합니다.
+    // 필드: balance(정수 ≥0), held(정수 ≥0), updatedAt(타임스탬프)
+    match /photo_hint_ai_points/{userId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) && isNewPointsWallet();
+      allow update: if isOwner(userId) && isValidPointsWallet() && isAllowedPointsChange();
+      allow delete: if false;
+    }
   }
 }
 
@@ -65,4 +78,31 @@ function isValidPlace(pointId) {
 function keptIdentity() {
   return request.resource.data.id == resource.data.id
     && request.resource.data.savedAt == resource.data.savedAt;
+}
+
+function isValidPointsWallet() {
+  let data = request.resource.data;
+  return data.keys().hasOnly(['balance', 'held', 'updatedAt'])
+    && data.balance is number
+    && data.held is number
+    && data.balance == int(data.balance)
+    && data.held == int(data.held)
+    && data.balance >= 0
+    && data.held >= 0
+    && data.updatedAt is timestamp;
+}
+
+function isNewPointsWallet() {
+  return isValidPointsWallet()
+    && request.resource.data.balance == 0
+    && request.resource.data.held == 0;
+}
+
+function isAllowedPointsChange() {
+  let next = request.resource.data;
+  let prev = resource.data;
+  let reserve = next.balance == prev.balance - 1 && next.held == prev.held + 1;
+  let commit = next.balance == prev.balance && next.held == prev.held - 1 && next.held >= 0;
+  let release = next.balance == prev.balance + 1 && next.held == prev.held - 1 && next.held >= 0;
+  return reserve || commit || release;
 }

@@ -18,7 +18,10 @@ export function SettingsScreen({
   return (
     <section className="book" data-settings aria-labelledby="settings-title">
       <h2 id="settings-title">설정</h2>
-      <p className="book-lead">촬영 지점은 이메일 로그인으로 맞춥니다. 지도 공개 토큰은 페이지를 만드는 작업 환경에 두며, 이 화면에 적지 않습니다.</p>
+      <p className="book-lead">
+        촬영 지점은 이메일 로그인으로 맞춥니다. AI 일정 분석은 1회에 1포인트(100원)입니다. 지도 공개 토큰은 페이지를 만드는
+        작업 환경에 두며, 이 화면에 적지 않습니다.
+      </p>
       <AccountPanel session={session} />
       <h3>노리는 장면</h3>
       <p className="book-lead">{preferScenes.length === 0 ? '비워 두면 이번 주 일요일 오전 9시 선정의 장면을 씁니다.' : '고른 장면만 점수를 매깁니다.'}</p>
