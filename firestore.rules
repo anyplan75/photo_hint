@@ -28,13 +28,19 @@ service cloud.firestore {
     // 묶음 이름: photo_hint_ai_points / {사용자 아이디}
     // [photo_hint]_ AI 일정 분석 포인트. 일반 유저는 잔액을 올릴 수 없고,
     // 예약(balance-1, held+1) · 확정(held-1) · 실패 환급(balance+1, held-1)만 허용합니다.
-    // 충전·시드는 관리자(콘솔/Admin)만 합니다.
+    // 충전은 Cloud Function(creditAiPointsPurchase)이 Admin SDK로만 합니다. 시드도 Admin만.
     // 필드: balance(정수 ≥0), held(정수 ≥0), updatedAt(타임스탬프)
     match /photo_hint_ai_points/{userId} {
       allow read: if isOwner(userId);
       allow create: if isOwner(userId) && isNewPointsWallet();
       allow update: if isOwner(userId) && isValidPointsWallet() && isAllowedPointsChange();
       allow delete: if false;
+    }
+
+    // IAP 지급 기록: photo_hint_iap_transactions / {Apple transactionId}
+    // 클라이언트는 읽기·쓰기 불가. Admin(Cloud Function)만 씁니다. 중복 지급 방지용.
+    match /photo_hint_iap_transactions/{transactionId} {
+      allow read, write: if false;
     }
   }
 }

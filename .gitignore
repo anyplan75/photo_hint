@@ -16,3 +16,7 @@ ios/DerivedData/
 macos/App/build/
 macos/DerivedData/
 *.xcuserstate
+functions/node_modules/
+functions/lib/
+android/
+build/
