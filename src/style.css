@@ -366,7 +366,7 @@ button, input { font: inherit; }
   font-weight: 700;
   cursor: pointer;
 }
-.view-switch button.on { background: var(--card-2); color: var(--gold); }
+.view-switch button.on { background: color-mix(in srgb, var(--gold) 12%, transparent); color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold); }
 .account-switch { position: static; width: fit-content; margin-top: 12px; }
 .account-fields { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
 .account-fields label { color: var(--muted); font-size: 0.86rem; }
@@ -870,12 +870,15 @@ button:focus-visible, input:focus-visible {
 .sidebar-name, .phone-title {
   margin: 0;
   font-family: "Noto Sans KR", "Apple SD Gothic Neo", sans-serif;
-  font-size: 0.62rem;
-  letter-spacing: -0.02em;
+  font-size: 0.7rem;
+  letter-spacing: -0.03em;
   font-weight: 700;
   text-align: center;
   color: var(--ink);
-  line-height: 1.2;
+  line-height: 1.15;
+}
+.sidebar-name {
+  max-width: 64px;
 }
 
 .sidebar button, .tabbar button {
@@ -910,7 +913,7 @@ button:focus-visible, input:focus-visible {
 }
 
 .sidebar button.on {
-  color: var(--ink);
+  color: var(--gold);
   background: color-mix(in srgb, var(--gold) 12%, transparent);
 }
 
@@ -1074,6 +1077,11 @@ button:focus-visible, input:focus-visible {
   overflow: auto;
   background: var(--bg);
   color: var(--ink);
+  display: flex;
+  flex-direction: column;
+}
+.field-list > .sightline {
+  flex: 1 1 auto;
 }
 
 .field-tools {
@@ -1168,7 +1176,7 @@ button:focus-visible, input:focus-visible {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
-  width: min(280px, calc(100% - 160px));
+  width: min(300px, calc(100% - 180px));
   pointer-events: auto;
 }
 .map-search-closed { width: auto; }
@@ -1281,27 +1289,37 @@ button:focus-visible, input:focus-visible {
 .sightline {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   margin: 0;
-  padding: 12px 12px 16px;
+  padding: 10px 10px 12px;
+  min-height: 100%;
+  height: 100%;
+  box-sizing: border-box;
 }
 .sightline h3 { margin: 0; font-size: 0.9rem; letter-spacing: -0.02em; color: var(--ink); }
 .sightline p { margin: 0; color: var(--muted); font-size: 0.78rem; line-height: 1.4; word-break: keep-all; }
 .inspector-head {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding-bottom: 4px;
+  gap: 4px;
+  padding-bottom: 2px;
+}
+.inspector-title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
 }
 .inspector-head h2 {
   margin: 0;
-  font-size: 1.05rem;
+  font-size: 1rem;
   font-weight: 700;
   letter-spacing: -0.03em;
 }
 .inspector-place {
+  margin: 2px 0 0;
   color: var(--muted);
-  font-size: 0.82rem;
+  font-size: 0.78rem;
 }
 .coord-chips {
   display: flex;
@@ -1311,32 +1329,147 @@ button:focus-visible, input:focus-visible {
 .coord-chip {
   display: inline-flex;
   align-items: center;
-  min-height: 28px;
+  gap: 4px;
+  min-height: 26px;
   padding: 0 8px;
   border-radius: 6px;
   border: 1px solid var(--line);
   background: var(--card);
   color: var(--ink);
-  font-size: 0.72rem;
+  font-size: 0.68rem;
   font-variant-numeric: tabular-nums;
   font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  white-space: nowrap;
+}
+.coord-chip svg {
+  stroke: var(--gold);
+  fill: none;
+  stroke-width: 1.6;
+  flex: 0 0 auto;
+}
+.target-chip {
+  margin-top: 2px;
 }
 .inspector-card {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 12px;
+  gap: 6px;
+  padding: 10px;
   border-radius: 8px;
   border: 1px solid var(--line);
   background: var(--card);
 }
 .inspector-card h3 {
   margin: 0;
-  font-size: 0.82rem;
+  font-size: 0.78rem;
   font-weight: 700;
   color: var(--muted);
   letter-spacing: -0.02em;
 }
+.inspector-card[data-card="viewfinder"] {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.sight-pin-bar {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+.sight-pin-bar .field-btn {
+  min-height: 32px;
+  font-size: 0.74rem;
+}
+.sight-pin-bar select {
+  min-height: 32px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--ink);
+  padding: 0 6px;
+  font-size: 0.72rem;
+}
+.sight-height-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.sight-height-row label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+.sight-height-row input[inputmode='decimal'] {
+  width: 52px;
+  min-height: 32px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--ink);
+  padding: 0 6px;
+}
+.sight-kind-toggle {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+.sight-kind-toggle .field-btn {
+  min-height: 28px;
+  padding: 0 8px;
+  font-size: 0.7rem;
+}
+.sight-date-row,
+.sight-time-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.sight-date-row strong {
+  color: var(--ink);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+.sight-date-row label,
+.sight-time-row label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+.sight-date-row input[type='date'],
+.sight-time-row input[type='time'] {
+  min-height: 32px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--ink);
+  padding: 0 6px;
+}
+.sight-clock {
+  position: relative;
+  min-width: 72px;
+}
+.sight-clock span {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.sight-clock input[type='time'] {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.sight-day-scrub {
+  flex: 1;
+  min-width: 80px;
+}
+.quiet-note { opacity: 0.72; }
 .sight-meta {
   display: flex;
   flex-direction: column;
@@ -1399,7 +1532,9 @@ button:focus-visible, input:focus-visible {
 .sight-frame-box {
   position: relative;
   width: 100%;
-  max-height: 360px;
+  flex: 1 1 auto;
+  min-height: 140px;
+  max-height: none;
   background: #0B1220;
   border-radius: 8px;
   border: 1px solid var(--line);
@@ -1432,18 +1567,23 @@ button:focus-visible, input:focus-visible {
   color: var(--gold);
   border: 1px solid var(--gold);
 }
+.sight-focal {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+}
 .sight-focal .field-btn {
-  min-height: 36px;
-  padding: 0 8px;
-  font-size: 0.78rem;
+  min-height: 32px;
+  padding: 0 4px;
+  font-size: 0.74rem;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: 999px;
   background: var(--bg);
   font-variant-numeric: tabular-nums;
 }
 .sight-sensor {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(64px, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 4px;
 }
 .sight-sensor .field-btn {
@@ -1542,6 +1682,15 @@ button:focus-visible, input:focus-visible {
   background: color-mix(in srgb, var(--gold) 18%, transparent);
   color: var(--gold);
   border-color: var(--gold);
+}
+.field-btn.play {
+  background: var(--gold);
+  color: var(--gold-ink);
+  border-color: var(--gold);
+  min-width: 64px;
+}
+.field-btn.play[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--gold) 70%, #000);
 }
 .field-btn.sea {
   background: var(--card-2);
@@ -1817,4 +1966,20 @@ button:focus-visible, input:focus-visible {
     line-clamp: unset;
     overflow: visible;
   }
+}
+
+/* 아이패드 가로 1024×768: 셸이 화면을 가득 채우고 인스펙터가 한 화면에 들어가게 합니다. */
+@media (min-width: 900px) and (max-width: 1100px) and (min-height: 700px) and (max-height: 820px) {
+  .app.shell { height: 100dvh; }
+  .field-list {
+    flex: 0 0 36%;
+    max-width: none;
+    min-width: 0;
+  }
+  .sight-pin-bar { display: none; }
+  .sight-kind-toggle { display: none; }
+  .quiet-note { display: none; }
+  .sight-date-row .sight-day-scrub { display: none; }
+  .sight-frame-box { min-height: 160px; }
+  .map-search .field-btn { min-width: 44px; padding: 0 8px; }
 }

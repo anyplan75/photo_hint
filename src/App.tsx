@@ -489,7 +489,8 @@ export function App() {
                 onDrop={(role) => {
                   const live = readMapCenter.current?.();
                   const here = live ?? center;
-                  const place = { lat: here.lat, lng: here.lng, name: null };
+                  const label = regionTitle && regionTitle !== '선택한 지역' ? regionTitle : null;
+                  const place = { lat: here.lat, lng: here.lng, name: label };
                   if (role === 'photographer') setPhotographer((current) => current ?? place);
                   if (role === 'subject') setSubjectPlace((current) => current ?? place);
                 }}
