@@ -215,12 +215,12 @@ function drawSkyline(
   const yOf = (altitude: number) => height / 2 - (altitude - centerAlt) * pxPerDeg;
   const xOf = (offset: number) => width / 2 + offset * pxPerDeg;
   if (!occluder) {
-    fillHorizon(ctx, height, columns, (column) => column.altitude, xOf, yOf, 'rgba(28, 52, 34, 0.94)');
-    strokeHorizon(ctx, columns, (column) => column.altitude, xOf, yOf, '#f3f6ea', 1.6);
+    fillHorizon(ctx, height, columns, (column) => column.altitude, xOf, yOf, 'rgba(10, 14, 22, 0.96)');
+    strokeHorizon(ctx, columns, (column) => column.altitude, xOf, yOf, '#e8eef8', 1.6);
     strokeHorizon(ctx, columns, (column) => column.groundAlt, xOf, yOf, '#F59E0B', 1.2);
     return;
   }
-  fillHorizon(ctx, height, columns, (column) => column.occludeAlt, xOf, yOf, 'rgba(16, 28, 20, 0.96)');
+  fillHorizon(ctx, height, columns, (column) => column.occludeAlt, xOf, yOf, 'rgba(8, 12, 18, 0.97)');
   strokeHorizon(ctx, columns, (column) => column.occludeAlt, xOf, yOf, '#F87171', 1.4);
 }
 
@@ -305,8 +305,9 @@ function drawFocalFrames(
   ctx.save();
   ctx.font = '11px "Noto Sans KR", sans-serif';
   ctx.lineWidth = 1;
-  ctx.strokeStyle = 'rgba(244, 247, 239, 0.92)';
-  ctx.fillStyle = '#f4f7ef';
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
+  ctx.fillStyle = '#ffffff';
+  ctx.lineWidth = 1.25;
   for (const mm of list) {
     const frameW = (fieldOfView(mm, sensorWidthMm) / hFov) * width;
     const frameH = (fieldOfView(mm, sensorHeightMm) / vFov) * height;
@@ -328,9 +329,9 @@ function drawFocalFrames(
 function haloText(ctx: CanvasRenderingContext2D, text: string, x: number, y: number): void {
   ctx.save();
   ctx.lineWidth = 3;
-  ctx.strokeStyle = 'rgba(8, 16, 24, 0.8)';
+  ctx.strokeStyle = 'rgba(8, 12, 20, 0.85)';
   ctx.strokeText(text, x, y);
-  ctx.fillStyle = '#f4f7ef';
+  ctx.fillStyle = '#ffffff';
   ctx.fillText(text, x, y);
   ctx.restore();
 }
@@ -701,11 +702,11 @@ function dot(ctx: CanvasRenderingContext2D, x: number, y: number, color: string)
 }
 
 function skyFill(sunAlt: number): string {
-  if (sunAlt > 6) return '#8ebfe0';
-  if (sunAlt > 0) return '#e7a36a';
-  if (sunAlt > -6) return '#31466e';
-  if (sunAlt > -12) return '#1b2744';
-  return '#0d1424';
+  if (sunAlt > 6) return '#1c2a42';
+  if (sunAlt > 0) return '#243552';
+  if (sunAlt > -6) return '#131B2E';
+  if (sunAlt > -12) return '#121925';
+  return '#131B2E';
 }
 
 function planetColor(kind: string): string {

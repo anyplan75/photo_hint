@@ -420,22 +420,18 @@ export function SightlineTool({
       data-sim={phone ? (running ? 'run' : 'setup') : 'wide'}
     >
       <header className="inspector-head">
-        <div className="inspector-title-row">
-          <div>
-            <h2>시선 &amp; 촬영 시뮬레이션</h2>
-            <p className="inspector-place">{placeTitle}</p>
-          </div>
-          {subject ? (
-            <span className="coord-chip target-chip" data-points-subject>
-              <svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true">
-                <circle cx="12" cy="12" r="7" />
-                <circle cx="12" cy="12" r="2.5" />
-                <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
-              </svg>
-              대상 {subject.lat.toFixed(5)}, {subject.lng.toFixed(5)}
-            </span>
-          ) : null}
-        </div>
+        <h2>시선 &amp; 촬영 시뮬레이션</h2>
+        {subject ? (
+          <span className="coord-chip target-chip" data-points-subject>
+            <svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true">
+              <circle cx="12" cy="12" r="7" />
+              <circle cx="12" cy="12" r="2.5" />
+              <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
+            </svg>
+            대상 {subject.lat.toFixed(5)}, {subject.lng.toFixed(5)}
+          </span>
+        ) : null}
+        <p className="inspector-place">{placeTitle}</p>
       </header>
 
       <div className="sight-pin-bar">
@@ -531,12 +527,8 @@ export function SightlineTool({
       <article className="inspector-card" data-card="sky">
         <h3>태양 · 달 · 시간</h3>
         <div className="sight-date-row">
-          <label>
-            날짜
-            <input data-sky-date type="date" value={dateStr} onChange={(event) => applyDate(event.target.value)} />
-          </label>
-          <strong>{dateLabel}</strong>
-          <label className="sight-scrub sight-day-scrub">
+          <strong data-sky-date-label>{dateLabel}</strong>
+          <label className="sight-scrub sight-day-scrub" aria-label="날짜">
             <input
               data-date-scrub
               type="range"
@@ -546,13 +538,22 @@ export function SightlineTool({
               onChange={(event) => applyDay(Number(event.target.value))}
             />
           </label>
+          <input
+            className="sr"
+            data-sky-date
+            type="date"
+            value={dateStr}
+            onChange={(event) => applyDate(event.target.value)}
+            tabIndex={-1}
+            aria-hidden="true"
+          />
         </div>
         <div className="sight-time-row">
           <label className="sight-clock">
             <span>{clockLabel}</span>
             <input data-sky-time type="time" value={clockFromMinutes(minutes)} onChange={(event) => applyClock(event.target.value)} />
           </label>
-          <label className="sight-scrub">
+          <label className="sight-scrub" aria-label="시간">
             <input data-time-scrub type="range" min={0} max={1439} value={minutes} onChange={(event) => setMinutes(Number(event.target.value))} />
           </label>
           <button type="button" className="field-btn play" data-time-play aria-pressed={playing} onClick={() => setPlaying((current) => !current)}>
@@ -630,7 +631,11 @@ function frameNode(
 ): ReactNode {
   if (phone && !running) return null;
   const frame = (
-    <div className="sight-frame-box" ref={frameBox} style={phone ? undefined : { aspectRatio: `${hFov} / ${vFov}` }}>
+    <div
+      className="sight-frame-box"
+      ref={frameBox}
+      style={phone ? undefined : { aspectRatio: `${hFov} / ${vFov}`, minHeight: 180 }}
+    >
       <canvas ref={frameRef} data-sight-frame />
       <p className="sensor-readout">{readout}</p>
     </div>

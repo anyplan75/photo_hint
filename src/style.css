@@ -1168,6 +1168,21 @@ button:focus-visible, input:focus-visible {
   background: var(--card);
   border: 1px solid var(--line);
 }
+.ray-tag-measure {
+  background: rgba(13, 15, 18, 0.85);
+  border: none;
+  border-radius: 999px;
+  padding: 4px 10px;
+  color: #f1f5f9;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+.mapboxgl-ctrl-attrib,
+.mapboxgl-ctrl-attrib-button,
+.mapboxgl-ctrl-logo,
+a.mapboxgl-ctrl-logo,
+.mapboxgl-ctrl-bottom-right {
+  display: none !important;
+}
 .map-search {
   position: absolute;
   z-index: 5;
@@ -1180,16 +1195,40 @@ button:focus-visible, input:focus-visible {
   pointer-events: auto;
 }
 .map-search-closed { width: auto; }
+.map-search-field {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+}
 .map-search input {
   flex: 1;
   min-width: 0;
+  width: 100%;
   min-height: 36px;
   border: 1px solid var(--line);
   border-radius: 6px;
-  padding: 0 10px;
+  padding: 0 36px 0 10px;
   background: var(--card);
   color: var(--ink);
 }
+.map-search-icon {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 0;
+}
+.map-search-icon:disabled { opacity: 0.5; cursor: default; }
 .map-search .field-btn { min-height: 36px; padding: 0 12px; }
 .map-search-hits, .map-search p {
   flex: 1 0 100%;
@@ -1306,18 +1345,22 @@ button:focus-visible, input:focus-visible {
 }
 .inspector-title-row {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 8px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
 }
 .inspector-head h2 {
   margin: 0;
   font-size: 1rem;
   font-weight: 700;
   letter-spacing: -0.03em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.25;
 }
 .inspector-place {
-  margin: 2px 0 0;
+  margin: 0;
   color: var(--muted);
   font-size: 0.78rem;
 }
@@ -1348,16 +1391,24 @@ button:focus-visible, input:focus-visible {
   flex: 0 0 auto;
 }
 .target-chip {
-  margin-top: 2px;
+  align-self: flex-start;
+  margin-top: 0;
+  max-width: 100%;
 }
 .inspector-card {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   padding: 10px;
   border-radius: 8px;
   border: 1px solid var(--line);
   background: var(--card);
+}
+.inspector-card[data-card="camera"] {
+  gap: 8px;
+}
+.inspector-card[data-card="sky"] {
+  gap: 6px;
 }
 .inspector-card h3 {
   margin: 0;
@@ -1369,6 +1420,7 @@ button:focus-visible, input:focus-visible {
 .inspector-card[data-card="viewfinder"] {
   flex: 1 1 auto;
   min-height: 0;
+  gap: 6px;
 }
 .sight-pin-bar {
   display: grid;
@@ -1424,14 +1476,15 @@ button:focus-visible, input:focus-visible {
 .sight-date-row,
 .sight-time-row {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+  flex-wrap: nowrap;
+  gap: 8px;
   align-items: center;
 }
 .sight-date-row strong {
   color: var(--ink);
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   font-weight: 600;
+  white-space: nowrap;
 }
 .sight-date-row label,
 .sight-time-row label {
@@ -1442,9 +1495,15 @@ button:focus-visible, input:focus-visible {
   font-size: 0.74rem;
   font-weight: 700;
 }
-.sight-date-row input[type='date'],
+.sight-date-row input[type='date'] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
 .sight-time-row input[type='time'] {
-  min-height: 32px;
+  min-height: 28px;
   border: 1px solid var(--line);
   border-radius: 6px;
   background: var(--bg);
@@ -1453,7 +1512,7 @@ button:focus-visible, input:focus-visible {
 }
 .sight-clock {
   position: relative;
-  min-width: 72px;
+  min-width: 64px;
 }
 .sight-clock span {
   color: var(--ink);
@@ -1533,9 +1592,10 @@ button:focus-visible, input:focus-visible {
   position: relative;
   width: 100%;
   flex: 1 1 auto;
-  min-height: 140px;
+  min-height: 180px !important;
+  height: auto;
   max-height: none;
-  background: #0B1220;
+  background: #131B2E;
   border-radius: 8px;
   border: 1px solid var(--line);
   overflow: hidden;
@@ -1570,24 +1630,26 @@ button:focus-visible, input:focus-visible {
 .sight-focal {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 4px;
+  gap: 6px;
 }
 .sight-focal .field-btn {
-  min-height: 32px;
+  height: 28px;
+  min-height: 28px;
   padding: 0 4px;
   font-size: 0.74rem;
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: 6px;
   background: var(--bg);
   font-variant-numeric: tabular-nums;
 }
 .sight-sensor {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 4px;
+  gap: 8px;
 }
 .sight-sensor .field-btn {
-  min-height: 36px;
+  height: 28px;
+  min-height: 28px;
   border: 1px solid var(--line);
   border-radius: 6px;
   background: var(--bg);
@@ -1979,7 +2041,6 @@ button:focus-visible, input:focus-visible {
   .sight-pin-bar { display: none; }
   .sight-kind-toggle { display: none; }
   .quiet-note { display: none; }
-  .sight-date-row .sight-day-scrub { display: none; }
-  .sight-frame-box { min-height: 160px; }
+  .sight-frame-box { min-height: 180px; }
   .map-search .field-btn { min-width: 44px; padding: 0 8px; }
 }
