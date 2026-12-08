@@ -19,7 +19,7 @@ import { forwardAddress, type AddressHit, type RoadOverlay } from './map-tools';
 import { reverseAddress } from './search';
 import type { WindowKind } from './places';
 import { recommendTime, sunPlan } from './recommend';
-import { bearingDegrees } from './geo';
+import { bearingDegrees, distanceMeters } from './geo';
 import { cardinal, type RankedSpot, type SceneChoice } from './region-places';
 import type { ShootPoint } from './shoot-points';
 import { useSyncedShootPoints, type SyncMode } from './use-shoot-points';
@@ -251,7 +251,7 @@ export function ShootMap({
     const map = new mapboxgl.Map({
       accessToken: token,
       container: element,
-      style: 'mapbox://styles/mapbox/outdoors-v12',
+      style: 'mapbox://styles/mapbox/dark-v11',
       center: center ? [center.lng, center.lat] : [126.55, 33.38],
       zoom: center ? 9 : 8,
       attributionControl: true,
@@ -466,7 +466,17 @@ export function ShootMap({
         overlay.photographer && overlay.subject
           ? ([[overlay.photographer.lng, overlay.photographer.lat], [overlay.subject.lng, overlay.subject.lat]] as [number, number][])
           : null;
-      setLine(map, SIGHT_SOURCE, SIGHT_LAYER, line, true, '#8ed4ff');
+      setLine(map, SIGHT_SOURCE, SIGHT_LAYER, line, false, '#F1F5F9', 2);
+      if (line && overlay.photographer && overlay.subject) {
+        const midLat = (overlay.photographer.lat + overlay.subject.lat) / 2;
+        const midLng = (overlay.photographer.lng + overlay.subject.lng) / 2;
+        const meters = distanceMeters(overlay.photographer.lat, overlay.photographer.lng, overlay.subject.lat, overlay.subject.lng);
+        const bearing = bearingDegrees(overlay.photographer.lat, overlay.photographer.lng, overlay.subject.lat, overlay.subject.lng);
+        const distanceLabel = meters < 950 ? `${Math.round(meters)}m` : `${(meters / 1000).toFixed(2)}km`;
+        sightMarkersRef.current.push(
+          rayTag(map, midLat, midLng, `거리 ${distanceLabel} · 방위 ${bearing.toFixed(0)}°`, '#F1F5F9', { sightMeasure: 'true' }),
+        );
+      }
       const pairKey = line ? `${line[0].join(',')}|${line[1].join(',')}` : '';
       if (line && sightFitRef.current !== pairKey) {
         sightFitRef.current = pairKey;
@@ -509,11 +519,18 @@ export function ShootMap({
         setLine(map, MOON_RAY_SOURCE, MOON_RAY_LAYER, [[origin.lng, origin.lat], [moonEnd.lng, moonEnd.lat]], false, MOON_MARK_COLOR, 4);
         const sunLabel = pointFromBearing(origin.lat, origin.lng, sky.sun.azimuth, edgeMeters(map, origin, sky.sun.azimuth) * 0.62);
         const moonLabel = pointFromBearing(origin.lat, origin.lng, sky.moon.azimuth, edgeMeters(map, origin, sky.moon.azimuth) * 0.62);
-        rayMarkersRef.current.push(rayTag(map, sunLabel.lat, sunLabel.lng, '해', SUN_MARK_COLOR, { sunRay: 'true' }));
-        rayMarkersRef.current.push(rayTag(map, moonLabel.lat, moonLabel.lng, '달', MOON_MARK_COLOR, { moonRay: 'true' }));
+        rayMarkersRef.current.push(
+          rayTag(map, sunLabel.lat, sunLabel.lng, `해 ${sky.sun.azimuth.toFixed(0)}°`, SUN_MARK_COLOR, { sunRay: 'true' }),
+        );
+        rayMarkersRef.current.push(
+          rayTag(map, moonLabel.lat, moonLabel.lng, `달 ${sky.moon.azimuth.toFixed(0)}°`, MOON_MARK_COLOR, { moonRay: 'true' }),
+        );
       }
       if (!origin || !subject) {
-        for (const mm of CAMERA_FOV_MM) setLine(map, fovSource(mm), fovLayer(mm), null, false, FOV_LINE_COLOR, 1.25);
+        for (const mm of CAMERA_FOV_MM) {
+          setLine(map, fovSource(mm), fovLayer(mm), null, false, FOV_LINE_COLOR, 1.25);
+          setFovFill(map, fovFillSource(mm), fovFillLayer(mm), null);
+        }
         return;
       }
       const bearing = bearingDegrees(origin.lat, origin.lng, subject.lat, subject.lng);
@@ -523,6 +540,8 @@ export function ShootMap({
         const half = fieldOfView(mm, chosen.widthMm) / 2;
         const left = rayEnd(map, origin, bearing - half);
         const right = rayEnd(map, origin, bearing + half);
+        const fan = fanPolygon(origin, bearing, half, reach);
+        setFovFill(map, fovFillSource(mm), fovFillLayer(mm), index === 0 ? fan : null);
         setLine(
           map,
           fovSource(mm),
@@ -534,7 +553,7 @@ export function ShootMap({
           ],
           false,
           FOV_LINE_COLOR,
-          1.25,
+          index === 0 ? 2 : 1.1,
         );
         const labelAt = pointFromBearing(origin.lat, origin.lng, bearing, reach * (0.84 - index * 0.11));
         rayMarkersRef.current.push(rayTag(map, labelAt.lat, labelAt.lng, String(mm), FOV_LINE_COLOR, { fovMm: String(mm) }));
@@ -799,10 +818,10 @@ function showBuildings(map: mapboxgl.Map): void {
         type: 'fill-extrusion',
         minzoom: 14,
         paint: {
-          'fill-extrusion-color': '#d7d0c4',
+          'fill-extrusion-color': '#1A1F27',
           'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 14, 0, 14.05, ['get', 'height']],
           'fill-extrusion-base': ['get', 'min_height'],
-          'fill-extrusion-opacity': 0.75,
+          'fill-extrusion-opacity': 0.7,
         },
       },
       labelLayerId,
@@ -918,8 +937,8 @@ function setLine(
   else (source as mapboxgl.GeoJSONSource).setData(data);
   const lineWidth = width ?? (dashed ? 3 : 6);
   const paint = dashed
-    ? { 'line-color': color ?? '#ffb199', 'line-width': lineWidth, 'line-dasharray': [2, 2] }
-    : { 'line-color': color ?? '#d6f25c', 'line-width': lineWidth };
+    ? { 'line-color': color ?? '#F87171', 'line-width': lineWidth, 'line-dasharray': [2, 2] }
+    : { 'line-color': color ?? '#F59E0B', 'line-width': lineWidth };
   if (!map.getLayer(layerId)) {
     map.addLayer({
       id: layerId,
@@ -941,6 +960,54 @@ function fovSource(mm: number): string {
 
 function fovLayer(mm: number): string {
   return `geuttae-fov-${mm}`;
+}
+
+function fovFillSource(mm: number): string {
+  return `geuttae-fov-fill-${mm}`;
+}
+
+function fovFillLayer(mm: number): string {
+  return `geuttae-fov-fill-${mm}`;
+}
+
+/** 작가에서 화각만큼 펼친 호박색 부채꼴입니다. */
+function fanPolygon(
+  origin: { lat: number; lng: number },
+  bearing: number,
+  halfDeg: number,
+  reachM: number,
+): [number, number][] {
+  const ring: [number, number][] = [[origin.lng, origin.lat]];
+  const steps = 24;
+  for (let i = 0; i <= steps; i += 1) {
+    const angle = bearing - halfDeg + (halfDeg * 2 * i) / steps;
+    const point = pointFromBearing(origin.lat, origin.lng, angle, reachM);
+    ring.push([point.lng, point.lat]);
+  }
+  ring.push([origin.lng, origin.lat]);
+  return ring;
+}
+
+function setFovFill(map: mapboxgl.Map, sourceId: string, layerId: string, ring: [number, number][] | null): void {
+  const data =
+    ring && ring.length > 3
+      ? { type: 'Feature' as const, properties: {}, geometry: { type: 'Polygon' as const, coordinates: [ring] } }
+      : { type: 'FeatureCollection' as const, features: [] };
+  const source = map.getSource(sourceId);
+  if (!source) map.addSource(sourceId, { type: 'geojson', data });
+  else (source as mapboxgl.GeoJSONSource).setData(data);
+  if (!map.getLayer(layerId)) {
+    map.addLayer({
+      id: layerId,
+      type: 'fill',
+      source: sourceId,
+      slot: 'top',
+      paint: {
+        'fill-color': FOV_LINE_COLOR,
+        'fill-opacity': 0.18,
+      },
+    });
+  }
 }
 
 function edgeMeters(map: mapboxgl.Map, origin: { lat: number; lng: number }, azimuth: number): number {
@@ -1140,7 +1207,7 @@ function MapAddressSearch({
         name="address"
         data-map-search-input
         value={query}
-        placeholder="주소"
+        placeholder="장소 또는 좌표 검색"
         onChange={(event) => setQuery(event.target.value)}
         autoComplete="off"
       />

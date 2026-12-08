@@ -1,3 +1,4 @@
+import { Body, Illumination } from 'astronomy-engine';
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -25,7 +26,7 @@ import {
   type SkyRim,
 } from './sightline';
 import { drawLensFrame, drawProfile, drawSkyStrip, type FrameSubject } from './sight-draw';
-import { skyBodies, skyMarks, type SkyScene } from './sky-scene';
+import { skyBodies, skyMarks } from './sky-scene';
 import { readTerrain, readTerrainLoose } from './terrain-dem';
 import { bearingDegrees, distanceMeters } from './geo';
 import { clockFromMinutes, dateFromSeoul, daysInMonth, formatSeoulClock, seoulDateString, seoulMinutes, seoulParts } from './time';
@@ -349,6 +350,13 @@ export function SightlineTool({
     setMinutes(hour * 60 + minute);
   }
 
+  const placeTitle = [photographer?.name, subject?.name].filter(Boolean).join(' · ') || '작가와 피사체를 지도에 두세요';
+  const parts = seoulParts(when);
+  const weekday = ['일', '월', '화', '수', '목', '금', '토'][new Date(parts.year, parts.month - 1, parts.day).getDay()];
+  const dateLabel = `${parts.year}. ${String(parts.month).padStart(2, '0')}. ${String(parts.day).padStart(2, '0')}. (${weekday})`;
+  const moonIllum = scene ? Math.round(Illumination(Body.Moon, when).phase_fraction * 100) : null;
+  const viewfinderSpec = `${sensor.name} · ${[...frames].sort((a, b) => a - b).map((mm) => `${mm}mm`).join(' / ') || '화각 없음'} · 화각 ${hFov.toFixed(1)}° × ${vFov.toFixed(1)}°`;
+
   return (
     <section
       className="sightline"
@@ -404,8 +412,23 @@ export function SightlineTool({
       aria-label="시선"
       data-sim={phone ? (running ? 'run' : 'setup') : 'wide'}
     >
-      <h3>시선</h3>
-      {phone ? null : <p>작가와 대상, 화면 속 능선, 그날의 하늘을 한 프레임에 둡니다.</p>}
+      <header className="inspector-head">
+        <h2>시선 &amp; 촬영 시뮬레이션</h2>
+        <p className="inspector-place">{placeTitle}</p>
+        <div className="coord-chips">
+          {photographer ? (
+            <span className="coord-chip" data-points-author>
+              작가 {photographer.lat.toFixed(5)}, {photographer.lng.toFixed(5)}
+            </span>
+          ) : null}
+          {subject ? (
+            <span className="coord-chip" data-points-subject>
+              피사체 {subject.lat.toFixed(5)}, {subject.lng.toFixed(5)}
+            </span>
+          ) : null}
+        </div>
+      </header>
+
       <div className="sight-row">
         <button type="button" className="field-btn" data-place="photographer" aria-pressed={photographer !== null} onClick={() => onDrop('photographer')}>
           작가위치
@@ -432,170 +455,178 @@ export function SightlineTool({
           ))}
         </select>
       </div>
-      <p className="sight-read" data-points>
-        작가 {placeText(photographer)}
-        <br />
-        대상 {placeText(subject)}
-        {photographer || subject ? ' · 핀을 끌어 옮기세요.' : ''}
-      </p>
-      <div className="sight-row">
-        <button type="button" className="field-btn" data-subject-kind="person" aria-pressed={kind === 'person'} onClick={() => setKind('person')}>
-          사람
-        </button>
-        <button type="button" className="field-btn" data-subject-kind="object" aria-pressed={kind === 'object'} onClick={() => setKind('object')}>
-          사물
-        </button>
-        {kind === 'person' ? (
-          <label>
-            키
-            <input data-subject-height value={heightText} inputMode="decimal" onChange={(event) => setHeightText(event.target.value)} />
-            m
-          </label>
-        ) : (
-          <>
+
+      <article className="inspector-card" data-card="camera">
+        <h3>카메라 · 렌즈</h3>
+        <div className="sight-row sight-sensor" role="group" aria-label="센서">
+          {CAMERA_SENSORS.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className="field-btn"
+              data-sensor-choice={item.id}
+              aria-pressed={sensor.id === item.id}
+              onClick={() => setSensorId(item.id)}
+            >
+              {sensorShort(item.name)}
+            </button>
+          ))}
+        </div>
+        <div className="sight-row sight-focal" role="group" aria-label="화각선">
+          {FRAME_FOCALS.map((mm) => (
+            <button
+              key={mm}
+              type="button"
+              className="field-btn"
+              data-focal={mm}
+              aria-pressed={frames.includes(mm)}
+              onClick={() =>
+                setFrames((current) => (current.includes(mm) ? current.filter((item) => item !== mm) : [...current, mm].sort((a, b) => a - b)))
+              }
+            >
+              {mm}
+            </button>
+          ))}
+        </div>
+        <div className="sight-row">
+          <button type="button" className="field-btn" data-subject-kind="person" aria-pressed={kind === 'person'} onClick={() => setKind('person')}>
+            사람
+          </button>
+          <button type="button" className="field-btn" data-subject-kind="object" aria-pressed={kind === 'object'} onClick={() => setKind('object')}>
+            사물
+          </button>
+          {kind === 'person' ? (
             <label>
-              가로
-              <input data-subject-width value={widthText} inputMode="decimal" onChange={(event) => setWidthText(event.target.value)} />
-              m
-            </label>
-            <label>
-              세로
+              키
               <input data-subject-height value={heightText} inputMode="decimal" onChange={(event) => setHeightText(event.target.value)} />
               m
             </label>
-          </>
-        )}
-        <label>
-          촬영 높이
-          <input data-camera-height value={cameraText} inputMode="decimal" onChange={(event) => setCameraText(event.target.value)} />
-          m
-        </label>
-      </div>
-      <div className="sight-row sight-focal" role="group" aria-label="센서">
-        {CAMERA_SENSORS.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            className="field-btn"
-            data-sensor-choice={item.id}
-            aria-pressed={sensor.id === item.id}
-            onClick={() => setSensorId(item.id)}
-          >
-            {item.name}
+          ) : (
+            <>
+              <label>
+                가로
+                <input data-subject-width value={widthText} inputMode="decimal" onChange={(event) => setWidthText(event.target.value)} />
+                m
+              </label>
+              <label>
+                세로
+                <input data-subject-height value={heightText} inputMode="decimal" onChange={(event) => setHeightText(event.target.value)} />
+                m
+              </label>
+            </>
+          )}
+          <label>
+            촬영 높이
+            <input data-camera-height value={cameraText} inputMode="decimal" onChange={(event) => setCameraText(event.target.value)} />
+            m
+          </label>
+        </div>
+        <div className="sight-meta">
+          <span>
+            대상 {heightText}m · 촬영 {cameraText}m
+          </span>
+          <span data-points>
+            작가 {placeText(photographer)}
+            <br />
+            피사체 {placeText(subject)}
+          </span>
+        </div>
+      </article>
+
+      <article className="inspector-card" data-card="sky">
+        <h3>태양 · 달 · 시간</h3>
+        <div className="sight-row">
+          <label>
+            날짜
+            <input data-sky-date type="date" value={dateStr} onChange={(event) => applyDate(event.target.value)} />
+          </label>
+          <span className="sight-meta">
+            <strong>{dateLabel}</strong>
+          </span>
+        </div>
+        <div className="sight-row">
+          <label className="sight-scrub">
+            {seoulParts(when).month}월
+            <input
+              data-date-scrub
+              type="range"
+              min={1}
+              max={daysInMonth(seoulParts(when).year, seoulParts(when).month)}
+              value={seoulParts(when).day}
+              onChange={(event) => applyDay(Number(event.target.value))}
+            />
+            {seoulParts(when).day}일
+          </label>
+        </div>
+        <div className="sight-row">
+          <label>
+            시각
+            <input data-sky-time type="time" value={clockFromMinutes(minutes)} onChange={(event) => applyClock(event.target.value)} />
+          </label>
+          <label className="sight-scrub">
+            <input data-time-scrub type="range" min={0} max={1439} value={minutes} onChange={(event) => setMinutes(Number(event.target.value))} />
+          </label>
+          <button type="button" className="field-btn good" data-time-play aria-pressed={playing} onClick={() => setPlaying((current) => !current)}>
+            {playing ? '멈춤' : '재생'}
           </button>
-        ))}
-      </div>
-      <div className="sight-row sight-focal" role="group" aria-label="화각선">
-        {FRAME_FOCALS.map((mm) => (
-          <button
-            key={mm}
-            type="button"
-            className="field-btn"
-            data-focal={mm}
-            aria-pressed={frames.includes(mm)}
-            onClick={() =>
-              setFrames((current) => (current.includes(mm) ? current.filter((item) => item !== mm) : [...current, mm].sort((a, b) => a - b)))
-            }
-          >
-            {mm}
-          </button>
-        ))}
-      </div>
-      <div className="sight-row">
-        <label>
-          날짜
-          <input data-sky-date type="date" value={dateStr} onChange={(event) => applyDate(event.target.value)} />
-        </label>
-        <label className="sight-scrub">
-          {seoulParts(when).month}월
-          <input
-            data-date-scrub
-            type="range"
-            min={1}
-            max={daysInMonth(seoulParts(when).year, seoulParts(when).month)}
-            value={seoulParts(when).day}
-            onChange={(event) => applyDay(Number(event.target.value))}
-          />
-          {seoulParts(when).day}일
-        </label>
-      </div>
-      <div className="sight-row">
-        <label>
-          시각
-          <input data-sky-time type="time" value={clockFromMinutes(minutes)} onChange={(event) => applyClock(event.target.value)} />
-        </label>
-        <label className="sight-scrub">
-          <input data-time-scrub type="range" min={0} max={1439} value={minutes} onChange={(event) => setMinutes(Number(event.target.value))} />
-        </label>
-        <button type="button" className="field-btn sea" data-time-play aria-pressed={playing} onClick={() => setPlaying((current) => !current)}>
-          {playing ? '멈춤' : '재생'}
-        </button>
-      </div>
+        </div>
+        <dl className="sky-table" data-sight-readout>
+          <dt>거리 · 방위</dt>
+          <dd>{profile ? `${formatKm(profile.groundM)} · ${profile.bearing.toFixed(0)}°` : '—'}</dd>
+          <dt className="sky-sun">태양</dt>
+          <dd className="sky-sun">
+            {scene
+              ? `고도 ${signedDeg(scene.sun.altitude)} · 방위 ${scene.sun.azimuth.toFixed(0)}° · 지름 ${scene.sun.diameterDeg.toFixed(2)}°`
+              : '—'}
+          </dd>
+          <dt className="sky-moon">달</dt>
+          <dd className="sky-moon">
+            {scene
+              ? `고도 ${signedDeg(scene.moon.altitude)} · 방위 ${scene.moon.azimuth.toFixed(0)}° · 지름 ${scene.moon.diameterDeg.toFixed(2)}°${
+                  moonIllum === null ? '' : ` · ${moonIllum}%`
+                }`
+              : '—'}
+          </dd>
+        </dl>
+        {profile?.blocked === true ? <p className="ridge-banner">능선 가림 — {blockText}</p> : null}
+        {profile?.blocked !== true && blockText ? <p className="sight-meta">{blockText}</p> : null}
+        {terrainNote ? <p className="sight-meta">{terrainNote}</p> : null}
+        {skylineNote && skylineNote !== terrainNote ? <p className="sight-meta">{skylineNote}</p> : null}
+        {activeText ? <p className="sight-meta">지금 {activeText}</p> : null}
+        {sunPhrase || moonPhrase ? (
+          <p className="sight-meta">
+            {sunPhrase ? `해 ${sunPhrase}` : ''}
+            {sunPhrase && moonPhrase ? ' · ' : ''}
+            {moonPhrase ? `달 ${moonPhrase}` : ''}
+          </p>
+        ) : null}
+      </article>
+
       {phone ? (
-        <button type="button" className="field-btn sea" data-sim-run disabled={!photographer || !subject} onClick={() => onRun?.()}>
+        <button type="button" className="field-btn good" data-sim-run disabled={!photographer || !subject} onClick={() => onRun?.()}>
           시뮬레이션 실행
         </button>
       ) : null}
-      {phone ? null : (
-      <p className="sight-read" data-sight-readout>
-        {profile ? `거리 ${formatKm(profile.groundM)} · 방위 ${profile.bearing.toFixed(0)}°` : '두 점을 놓으면 거리와 방위를 계산합니다.'}
-        {distanceM > 0 ? ` · ${kind === 'person' ? '사람' : '사물'} 각크기 ${heightDeg.toFixed(3)}°` : ''}
-        {kind === 'object' && distanceM > 0 ? ` · 가로 ${widthDeg.toFixed(3)}°` : ''}
-        <br />
-        화면 {viewMm}mm · 가로 {hFov.toFixed(1)}° · 세로 {vFov.toFixed(1)}° · 화각 {[...frames].sort((a, b) => a - b).join(' · ') || '없음'} · {formatSeoulClock(when)} 서울
-        {scene ? (
-          <>
-            <br />
-            해 고도 {scene.sun.altitude.toFixed(1)}° 방위 {scene.sun.azimuth.toFixed(0)}° 지름 {scene.sun.sizeLabel}
-            {sunPhrase ? ` · ${sunPhrase}` : ''}
-            <br />
-            달 고도 {scene.moon.altitude.toFixed(1)}° 방위 {scene.moon.azimuth.toFixed(0)}° 지름 {scene.moon.sizeLabel} · 단계 {scene.moon.moonStage} {stageName(scene)}
-            {moonPhrase ? ` · ${moonPhrase}` : ''}
-          </>
-        ) : null}
-        {scene && scene.showers.length > 0 ? (
-          <>
-            <br />
-            {scene.showers.join(' · ')}
-          </>
-        ) : null}
-        {activeText ? (
-          <>
-            <br />
-            지금 {activeText}
-          </>
-        ) : null}
-        {blockText ? (
-          <>
-            <br />
-            {blockText}
-          </>
-        ) : null}
-        {terrainNote ? (
-          <>
-            <br />
-            {terrainNote}
-          </>
-        ) : null}
-        {skylineNote && skylineNote !== terrainNote ? (
-          <>
-            <br />
-            {skylineNote}
-          </>
-        ) : null}
-        {ratioDeg > 0 ? (
-          <>
-            <br />
-            달/대상 각크기 {ratioDeg.toFixed(2)}배 · 프레임 {ratioPx ? `${ratioPx.toFixed(2)}배` : '계산 중'}
-          </>
-        ) : null}
-      </p>
-      )}
-      {frameNode(phone, running, frameHost, frameBox, frameRef, readout, hFov, vFov)}
-      {phone ? null : <canvas ref={stripRef} className="sight-strip" data-sight-strip />}
-      {phone ? null : <canvas ref={profileRef} className="sight-profile" data-sight-profile />}
+
+      <article className="inspector-card" data-card="viewfinder">
+        <h3>가상 뷰파인더</h3>
+        {frameNode(phone, running, frameHost, frameBox, frameRef, viewfinderSpec, hFov, vFov)}
+        {phone ? null : <canvas ref={stripRef} className="sight-strip" data-sight-strip />}
+        {phone ? null : <canvas ref={profileRef} className="sight-profile" data-sight-profile />}
+      </article>
     </section>
   );
+}
+
+function sensorShort(name: string): string {
+  if (name === '마이크로포서드') return 'MFT';
+  if (name === '캐논 APS-C') return '캐논';
+  return name;
+}
+
+function signedDeg(value: number): string {
+  const sign = value >= 0 ? '+' : '';
+  return `${sign}${value.toFixed(1)}°`;
 }
 
 function frameNode(
@@ -658,11 +689,6 @@ function positive(value: string, fallback: number): number {
 function formatKm(meters: number): string {
   if (meters < 950) return `${Math.round(meters)}m`;
   return `${(meters / 1000).toFixed(2)}km`;
-}
-
-function stageName(scene: SkyScene): string {
-  const names = ['삭', '초승', '초승', '상현 전', '상현', '차는 달', '차는 달', '보름', '기우는 달', '기우는 달', '하현 전', '하현', '그믐', '그믐', '그믐'];
-  return names[scene.moon.moonStage ?? 0] ?? '';
 }
 
 function unique(values: string[]): string[] {

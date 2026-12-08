@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { describeAdded, KNOWN_REFERENCES, weeklyPick, windowForScene } from './catalog';
 import { activeScene, boxAround, rankPlaces, type RankedPlace } from './collect';
 import { loadFieldPrefs, writeFieldPrefs, type FieldPrefs } from './field-prefs';
@@ -411,8 +411,15 @@ export function App() {
   return (
     <main className="app shell" data-shell={shown} data-phone={phone ? 'yes' : 'no'}>
       <aside className="sidebar">
-        <p className="sidebar-mark">촬영 참고</p>
-        <p className="sidebar-name">여기야 여기</p>
+        <div className="sidebar-brand">
+          <span className="sidebar-logo" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="16" height="16">
+              <path d="M4 8.5h3l1.4-2h7.2l1.4 2H20a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9.5a1 1 0 0 1 1-1Z" />
+              <circle cx="12" cy="13.5" r="3.2" />
+            </svg>
+          </span>
+          <p className="sidebar-name">여기야 여기</p>
+        </div>
         <Nav tab={shown} onTab={setTab} />
       </aside>
       <div className="stage">
@@ -490,114 +497,116 @@ export function App() {
                 onRim={setSkyRim}
                 onOptics={setOptics}
               />
-              <RoadTools center={center} address={addressHit} onChange={setRoad} />
-              <AiStatus places={ranked} usingHere={useMyLocation} />
-              <form className="field-controls" onSubmit={findPlaces}>
-                <div className="control-search">
-                  <label className="sr" htmlFor="region-name">
-                    지역 검색
-                  </label>
-                  <input
-                    id="region-name"
-                    name="region"
-                    value={query}
-                    placeholder="지역, 오름, 해안 검색"
-                    onChange={(event) => setQuery(event.target.value)}
-                    autoComplete="off"
-                  />
-                  <button className="field-btn sea" type="submit">
-                    찾기
-                  </button>
-                </div>
-                {hits.length > 0 && (
-                  <div className="control-hits">
-                    {hits.map((hit) => (
-                      <button key={hit.id} type="button" onClick={() => go(hit)}>
-                        {hit.label}
-                      </button>
-                    ))}
-                  </div>
-                )}
-                <div className="control-where">
-                  <strong>{listTitle}</strong>
-                  <span>{locationText}</span>
-                </div>
-                <label className="control-radius">
-                  <span>반경 {prefs.radiusKm}km</span>
-                  <input
-                    type="range"
-                    min={3}
-                    max={30}
-                    step={1}
-                    value={prefs.radiusKm}
-                    aria-label="반경"
-                    onChange={(event) => {
-                      const radiusKm = Number(event.target.value);
-                      const next = { ...prefs, radiusKm };
-                      setPrefs(next);
-                      writeFieldPrefs({ ...next, useMyLocation });
-                    }}
-                    onMouseUp={() => void refresh(centerRef.current.lat, centerRef.current.lng, useMyLocation ? '내 주변' : regionTitle)}
-                    onTouchEnd={() => void refresh(centerRef.current.lat, centerRef.current.lng, useMyLocation ? '내 주변' : regionTitle)}
-                  />
-                </label>
-                <div className="control-actions">
-                  <button className="field-btn" type="button" onClick={focusOnMe}>
-                    내 위치
-                  </button>
-                  <button className="field-btn" type="button" onClick={useSaved}>
-                    저장 지역
-                  </button>
-                  <button className="field-btn" type="button" onClick={saveCurrentRegion}>
-                    이 지역 저장
-                  </button>
-                </div>
-                <button
-                  className="field-btn good"
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void refresh(center.lat, center.lng, useMyLocation ? '내 주변' : regionTitle)}
-                >
-                  {busy ? '계산 중' : '이 지역 분석'}
-                </button>
-              </form>
-              {guideOpen && mapView && guideMatches(mapView, selectRequest, ranked) ? (
-                <div className="guide-column">
-                  {guidePlaceCall(ranked, selectRequest) && <p className={`guide-call call-${guidePlaceCall(ranked, selectRequest)}`}>{callText(ranked, selectRequest)}</p>}
-                  <GuidePanel
-                    kicker={mapView.roleLabel}
-                    name={mapView.name}
-                    address={mapView.address}
-                    time={mapView.time}
-                    coords={mapView.coords}
-                    lead={mapView.guide.lead}
-                    blocks={mapView.guide.blocks}
-                    role={mapView.role}
-                    markSelection
-                    onClose={() => setGuideOpen(false)}
-                  />
-                  <p className="origin-link">
-                    이번 주 원문 ·{' '}
-                    <a href={pick.url} target="_blank" rel="noopener noreferrer">
-                      페이지 열기
-                    </a>
-                  </p>
-                  <p className="origin-note">자리 안내는 위 섹션이 기준입니다. 사진은 원문 페이지에서만 봅니다.</p>
-                  {mapView.role !== 'point' && (
-                    <button className="field-btn good" type="button" onClick={() => void saveMineFromGuide()}>
-                      내 자리로 저장
+              <div className="field-tools">
+                <RoadTools center={center} address={addressHit} onChange={setRoad} />
+                <AiStatus places={ranked} usingHere={useMyLocation} />
+                <form className="field-controls" onSubmit={findPlaces}>
+                  <div className="control-search">
+                    <label className="sr" htmlFor="region-name">
+                      지역 검색
+                    </label>
+                    <input
+                      id="region-name"
+                      name="region"
+                      value={query}
+                      placeholder="지역, 오름, 해안 검색"
+                      onChange={(event) => setQuery(event.target.value)}
+                      autoComplete="off"
+                    />
+                    <button className="field-btn sea" type="submit">
+                      찾기
                     </button>
+                  </div>
+                  {hits.length > 0 && (
+                    <div className="control-hits">
+                      {hits.map((hit) => (
+                        <button key={hit.id} type="button" onClick={() => go(hit)}>
+                          {hit.label}
+                        </button>
+                      ))}
+                    </div>
                   )}
-                </div>
-              ) : (
-                <RankList title={listTitle} status={status} busy={busy} places={ranked} onOpen={openPlace} />
-              )}
-              <PublicNotes
-                placeName={inJejuBox(center.lat, center.lng) || isJeju(regionName) ? '제주' : regionName}
-                center={center}
-                radiusKm={prefs.radiusKm}
-                nearbyNames={ranked.map((place) => place.name)}
-              />
+                  <div className="control-where">
+                    <strong>{listTitle}</strong>
+                    <span>{locationText}</span>
+                  </div>
+                  <label className="control-radius">
+                    <span>반경 {prefs.radiusKm}km</span>
+                    <input
+                      type="range"
+                      min={3}
+                      max={30}
+                      step={1}
+                      value={prefs.radiusKm}
+                      aria-label="반경"
+                      onChange={(event) => {
+                        const radiusKm = Number(event.target.value);
+                        const next = { ...prefs, radiusKm };
+                        setPrefs(next);
+                        writeFieldPrefs({ ...next, useMyLocation });
+                      }}
+                      onMouseUp={() => void refresh(centerRef.current.lat, centerRef.current.lng, useMyLocation ? '내 주변' : regionTitle)}
+                      onTouchEnd={() => void refresh(centerRef.current.lat, centerRef.current.lng, useMyLocation ? '내 주변' : regionTitle)}
+                    />
+                  </label>
+                  <div className="control-actions">
+                    <button className="field-btn" type="button" onClick={focusOnMe}>
+                      내 위치
+                    </button>
+                    <button className="field-btn" type="button" onClick={useSaved}>
+                      저장 지역
+                    </button>
+                    <button className="field-btn" type="button" onClick={saveCurrentRegion}>
+                      이 지역 저장
+                    </button>
+                  </div>
+                  <button
+                    className="field-btn good"
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void refresh(center.lat, center.lng, useMyLocation ? '내 주변' : regionTitle)}
+                  >
+                    {busy ? '계산 중' : '이 지역 분석'}
+                  </button>
+                </form>
+                {guideOpen && mapView && guideMatches(mapView, selectRequest, ranked) ? (
+                  <div className="guide-column">
+                    {guidePlaceCall(ranked, selectRequest) && <p className={`guide-call call-${guidePlaceCall(ranked, selectRequest)}`}>{callText(ranked, selectRequest)}</p>}
+                    <GuidePanel
+                      kicker={mapView.roleLabel}
+                      name={mapView.name}
+                      address={mapView.address}
+                      time={mapView.time}
+                      coords={mapView.coords}
+                      lead={mapView.guide.lead}
+                      blocks={mapView.guide.blocks}
+                      role={mapView.role}
+                      markSelection
+                      onClose={() => setGuideOpen(false)}
+                    />
+                    <p className="origin-link">
+                      이번 주 원문 ·{' '}
+                      <a href={pick.url} target="_blank" rel="noopener noreferrer">
+                        페이지 열기
+                      </a>
+                    </p>
+                    <p className="origin-note">자리 안내는 위 섹션이 기준입니다. 사진은 원문 페이지에서만 봅니다.</p>
+                    {mapView.role !== 'point' && (
+                      <button className="field-btn good" type="button" onClick={() => void saveMineFromGuide()}>
+                        내 자리로 저장
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <RankList title={listTitle} status={status} busy={busy} places={ranked} onOpen={openPlace} />
+                )}
+                <PublicNotes
+                  placeName={inJejuBox(center.lat, center.lng) || isJeju(regionName) ? '제주' : regionName}
+                  center={center}
+                  radiusKm={prefs.radiusKm}
+                  nearbyNames={ranked.map((place) => place.name)}
+                />
+              </div>
             </div>
           </div>
         )}
@@ -659,13 +668,13 @@ export function App() {
 }
 
 function Nav({ tab, onTab, includeAr = false }: { tab: Tab; onTab: (tab: Tab) => void; includeAr?: boolean }) {
-  const items: { id: Tab; label: string }[] = [
-    { id: 'map', label: '지도' },
-    ...(includeAr ? [{ id: 'ar' as const, label: 'AR' }] : []),
-    { id: 'book', label: '참고' },
-    { id: 'events', label: '이벤트' },
-    { id: 'mine', label: '내 자리' },
-    { id: 'settings', label: '설정' },
+  const items: { id: Tab; label: string; icon: ReactNode }[] = [
+    { id: 'map', label: '지도', icon: <NavIcon kind="map" /> },
+    ...(includeAr ? [{ id: 'ar' as const, label: 'AR', icon: <NavIcon kind="ar" /> }] : []),
+    { id: 'book', label: '참고', icon: <NavIcon kind="book" /> },
+    { id: 'events', label: '이벤트', icon: <NavIcon kind="events" /> },
+    { id: 'mine', label: '내 자리', icon: <NavIcon kind="mine" /> },
+    { id: 'settings', label: '설정', icon: <NavIcon kind="settings" /> },
   ];
   return (
     <>
@@ -684,10 +693,60 @@ function Nav({ tab, onTab, includeAr = false }: { tab: Tab; onTab: (tab: Tab) =>
             onTab(item.id);
           }}
         >
-          {item.label}
+          {item.icon}
+          <span>{item.label}</span>
         </button>
       ))}
     </>
+  );
+}
+
+function NavIcon({ kind }: { kind: Tab }) {
+  if (kind === 'map') {
+    return (
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M9 4.5 3.5 6.5v13L9 17.5l6 2 5.5-2v-13L15 6.5 9 4.5Z" />
+        <path d="M9 4.5v13M15 6.5v13" />
+      </svg>
+    );
+  }
+  if (kind === 'ar') {
+    return (
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3" />
+        <circle cx="12" cy="12" r="3.5" />
+      </svg>
+    );
+  }
+  if (kind === 'book') {
+    return (
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M5 5.5h9.5A2.5 2.5 0 0 1 17 8v11.5H7.5A2.5 2.5 0 0 0 5 22" />
+        <path d="M5 5.5V22" />
+      </svg>
+    );
+  }
+  if (kind === 'events') {
+    return (
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <rect x="4" y="5" width="16" height="15" rx="2" />
+        <path d="M8 3.5v3M16 3.5v3M4 10h16" />
+      </svg>
+    );
+  }
+  if (kind === 'mine') {
+    return (
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M12 21s6-5.2 6-10a6 6 0 1 0-12 0c0 4.8 6 10 6 10Z" />
+        <circle cx="12" cy="11" r="2.2" />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12" cy="12" r="3" />
+      <path d="M12 3.5v2.2M12 18.3v2.2M4.8 6.4l1.6 1.6M17.6 16l1.6 1.6M3.5 12h2.2M18.3 12h2.2M4.8 17.6l1.6-1.6M17.6 8l1.6-1.6" />
+    </svg>
   );
 }
 
