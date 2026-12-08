@@ -2,7 +2,7 @@
 // 암호는 빌드 환경 VITE_GEMINI_API_KEY 에만 둡니다. 이 파일에 적지 않습니다.
 // 암호가 없으면 호출하지 않고, 자리 이름과 글 주소를 만들지 않습니다.
 
-const MODELS = ['gemini-3.8-flash', 'gemini-2.5-flash'];
+const MODELS = ['gemini-3.8-flash', 'gemini-3.5-flash-lite'];
 const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
 
 export type AiState = 'missing' | 'checking' | 'connected' | 'rejected' | 'empty';
