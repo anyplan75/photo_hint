@@ -39,6 +39,9 @@ export interface SelectionView {
 type MapView = '2d' | '3d';
 
 const DEM_SOURCE = 'geuttae-dem';
+const HILLSHADE_LAYER = 'geuttae-hillshade';
+const CONTOUR_SOURCE = 'geuttae-contour';
+const CONTOUR_LAYER = 'geuttae-contour-line';
 const BUILDINGS_LAYER = 'geuttae-3d-buildings';
 const ROUTE_SOURCE = 'geuttae-route';
 const ROUTE_LAYER = 'geuttae-route-line';
@@ -50,6 +53,8 @@ const SUN_RAY_SOURCE = 'geuttae-sun-ray';
 const SUN_RAY_LAYER = 'geuttae-sun-ray';
 const MOON_RAY_SOURCE = 'geuttae-moon-ray';
 const MOON_RAY_LAYER = 'geuttae-moon-ray';
+/** 지도에 그리는 대표 화각 콘은 켠 렌즈 중 가장 넓은 1~2개만입니다. */
+const MAX_FOV_CONES = 2;
 
 export function ShootMap({
   region,
@@ -79,6 +84,7 @@ export function ShootMap({
   rim = null,
   onAddress,
   sensor = CAMERA_SENSORS[0],
+  focals = [...CAMERA_FOV_MM],
   phone = false,
 }: {
   region: string;
@@ -130,6 +136,8 @@ export function ShootMap({
   onAddress?: (hit: AddressHit) => void;
   /** 화각 부채꼴에 쓰는 센서입니다. */
   sensor?: CameraSensor;
+  /** 켠 초점거리입니다. 지도에는 그중 넓은 1~2개만 그립니다. */
+  focals?: number[];
   /** 아이폰에서는 주소 칸을 접어 두고, 검색 버튼을 눌러야 엽니다. */
   phone?: boolean;
 }) {
@@ -161,6 +169,8 @@ export function ShootMap({
   rimRef.current = rim;
   const sensorRef = useRef(sensor);
   sensorRef.current = sensor;
+  const focalsRef = useRef(focals);
+  focalsRef.current = focals;
   const rayMarkersRef = useRef<mapboxgl.Marker[]>([]);
   const sightMarkersRef = useRef<mapboxgl.Marker[]>([]);
   const skipSightFit = useRef(false);
@@ -254,13 +264,23 @@ export function ShootMap({
       style: 'mapbox://styles/mapbox/dark-v11',
       center: center ? [center.lng, center.lat] : [126.55, 33.38],
       zoom: center ? 9 : 8,
-      attributionControl: true,
+      attributionControl: false,
     });
     map.addControl(new mapboxgl.NavigationControl({ showCompass: true, visualizePitch: true }), 'top-right');
     map.on('pitch', () => setPitch(Math.round(map.getPitch())));
     const rememberBearing = () => setMapBearing(map.getBearing());
     map.on('rotate', rememberBearing);
-    map.on('load', rememberBearing);
+    const hideMapChrome = () => {
+      ensureTerrainLayers(map);
+      for (const node of map.getContainer().querySelectorAll('.mapboxgl-ctrl-attrib, .mapboxgl-ctrl-attrib-button, .mapboxgl-ctrl-logo')) {
+        node.remove();
+      }
+    };
+    map.on('load', () => {
+      rememberBearing();
+      hideMapChrome();
+    });
+    map.on('style.load', hideMapChrome);
     map.on('dragend', () => {
       const next = map.getCenter();
       onDragRef.current?.(next.lat, next.lng);
@@ -474,7 +494,9 @@ export function ShootMap({
         const bearing = bearingDegrees(overlay.photographer.lat, overlay.photographer.lng, overlay.subject.lat, overlay.subject.lng);
         const distanceLabel = meters < 950 ? `${Math.round(meters)}m` : `${(meters / 1000).toFixed(2)}km`;
         sightMarkersRef.current.push(
-          rayTag(map, midLat, midLng, `거리 ${distanceLabel} · 방위 ${bearing.toFixed(0)}°`, '#F1F5F9', { sightMeasure: 'true' }),
+          rayTag(map, midLat, midLng, `거리 ${distanceLabel} · 방위 ${bearing.toFixed(0)}°`, '#F1F5F9', {
+            sightMeasure: 'true',
+          }),
         );
       }
       const pairKey = line ? `${line[0].join(',')}|${line[1].join(',')}` : '';
@@ -497,7 +519,8 @@ export function ShootMap({
     };
   }, [token, sightKey]);
 
-  const rayKey = `${sight?.photographer?.lat ?? ''},${sight?.photographer?.lng ?? ''}|${sight?.subject?.lat ?? ''},${sight?.subject?.lng ?? ''}|${rim?.sun.azimuth ?? ''},${rim?.moon.azimuth ?? ''}|${sensor.id}`;
+  const focalKey = [...focals].sort((a, b) => a - b).join(',');
+  const rayKey = `${sight?.photographer?.lat ?? ''},${sight?.photographer?.lng ?? ''}|${sight?.subject?.lat ?? ''},${sight?.subject?.lng ?? ''}|${rim?.sun.azimuth ?? ''},${rim?.moon.azimuth ?? ''}|${sensor.id}|${focalKey}`;
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !token) return;
@@ -509,6 +532,9 @@ export function ShootMap({
       const origin = overlay?.photographer;
       const subject = overlay?.subject;
       const sky = rimRef.current;
+      const chosen = sensorRef.current;
+      const active = pickFovCones(focalsRef.current, chosen.widthMm);
+      const known = new Set([...CAMERA_FOV_MM, ...focalsRef.current, ...active]);
       if (!origin || !sky) {
         setLine(map, SUN_RAY_SOURCE, SUN_RAY_LAYER, null, false, SUN_MARK_COLOR, 4);
         setLine(map, MOON_RAY_SOURCE, MOON_RAY_LAYER, null, false, MOON_MARK_COLOR, 4);
@@ -527,7 +553,7 @@ export function ShootMap({
         );
       }
       if (!origin || !subject) {
-        for (const mm of CAMERA_FOV_MM) {
+        for (const mm of known) {
           setLine(map, fovSource(mm), fovLayer(mm), null, false, FOV_LINE_COLOR, 1.25);
           setFovFill(map, fovFillSource(mm), fovFillLayer(mm), null);
         }
@@ -535,12 +561,18 @@ export function ShootMap({
       }
       const bearing = bearingDegrees(origin.lat, origin.lng, subject.lat, subject.lng);
       const reach = edgeMeters(map, origin, bearing);
-      const chosen = sensorRef.current;
-      CAMERA_FOV_MM.forEach((mm, index) => {
+      for (const mm of known) {
+        if (!active.includes(mm)) {
+          setLine(map, fovSource(mm), fovLayer(mm), null, false, FOV_LINE_COLOR, 1.25);
+          setFovFill(map, fovFillSource(mm), fovFillLayer(mm), null);
+        }
+      }
+      active.forEach((mm, index) => {
         const half = fieldOfView(mm, chosen.widthMm) / 2;
         const left = rayEnd(map, origin, bearing - half);
         const right = rayEnd(map, origin, bearing + half);
         const fan = fanPolygon(origin, bearing, half, reach);
+        // 반투명 콘 채우기는 가장 넓은 대표 렌즈 1개만, 테두리는 최대 2개.
         setFovFill(map, fovFillSource(mm), fovFillLayer(mm), index === 0 ? fan : null);
         setLine(
           map,
@@ -553,10 +585,8 @@ export function ShootMap({
           ],
           false,
           FOV_LINE_COLOR,
-          index === 0 ? 2 : 1.1,
+          index === 0 ? 2 : 1.15,
         );
-        const labelAt = pointFromBearing(origin.lat, origin.lng, bearing, reach * (0.84 - index * 0.11));
-        rayMarkersRef.current.push(rayTag(map, labelAt.lat, labelAt.lng, String(mm), FOV_LINE_COLOR, { fovMm: String(mm) }));
       });
     };
     if (map.isStyleLoaded()) drawRays();
@@ -649,7 +679,7 @@ export function ShootMap({
       data-sun-color={SUN_MARK_COLOR}
       data-moon-color={MOON_MARK_COLOR}
       data-fov-color={FOV_LINE_COLOR}
-      data-fov={CAMERA_FOV_MM.join(',')}
+      data-fov={pickFovCones(focals, sensor.widthMm).join(',')}
     >
       <h2 id="map-title" className="sr">
         지도
@@ -752,14 +782,7 @@ export function ShootMap({
 
 /** 평면은 위에서 내려다보는 지도이고, 입체는 기울인 지형과 건물입니다. 핀은 둘 다 남습니다. */
 function applyView(map: mapboxgl.Map, view: MapView, animate: boolean): void {
-  if (!map.getSource(DEM_SOURCE)) {
-    map.addSource(DEM_SOURCE, {
-      type: 'raster-dem',
-      url: 'mapbox://mapbox.mapbox-terrain-dem-v1',
-      tileSize: 512,
-      maxzoom: 14,
-    });
-  }
+  ensureTerrainLayers(map);
   const duration = animate ? (view === '3d' ? 650 : 450) : 0;
   if (view === '3d') {
     map.dragRotate.enable();
@@ -767,10 +790,10 @@ function applyView(map: mapboxgl.Map, view: MapView, animate: boolean): void {
     map.setTerrain({ source: DEM_SOURCE, exaggeration: 1.4 });
     showBuildings(map);
     map.setFog({
-      color: 'rgb(232, 226, 214)',
-      'high-color': 'rgb(176, 198, 224)',
-      'horizon-blend': 0.08,
-      'space-color': 'rgb(156, 178, 208)',
+      color: 'rgb(18, 24, 34)',
+      'high-color': 'rgb(36, 48, 68)',
+      'horizon-blend': 0.06,
+      'space-color': 'rgb(10, 14, 22)',
       'star-intensity': 0,
     });
     map.easeTo({ pitch: 60, bearing: -17, duration });
@@ -784,6 +807,72 @@ function applyView(map: mapboxgl.Map, view: MapView, animate: boolean): void {
   map.setFog(null);
   map.easeTo({ pitch: 0, bearing: 0, duration });
   map.getContainer().dataset.buildings = 'off';
+}
+
+/** dark-v11 위에 음영·등고선을 올려 검은 빈 화면을 막습니다. */
+function ensureTerrainLayers(map: mapboxgl.Map): void {
+  if (!map.getSource(DEM_SOURCE)) {
+    map.addSource(DEM_SOURCE, {
+      type: 'raster-dem',
+      url: 'mapbox://mapbox.mapbox-terrain-dem-v1',
+      tileSize: 512,
+      maxzoom: 14,
+    });
+  }
+  if (!map.getLayer(HILLSHADE_LAYER)) {
+    const before = firstSymbolLayerId(map);
+    map.addLayer(
+      {
+        id: HILLSHADE_LAYER,
+        type: 'hillshade',
+        source: DEM_SOURCE,
+        paint: {
+          'hillshade-exaggeration': 0.55,
+          'hillshade-shadow-color': '#07090d',
+          'hillshade-highlight-color': '#c8d2e0',
+          'hillshade-accent-color': '#6b778a',
+        },
+      },
+      before,
+    );
+  }
+  if (!map.getSource(CONTOUR_SOURCE)) {
+    map.addSource(CONTOUR_SOURCE, {
+      type: 'vector',
+      url: 'mapbox://mapbox.mapbox-terrain-v2',
+    });
+  }
+  if (!map.getLayer(CONTOUR_LAYER)) {
+    const before = firstSymbolLayerId(map);
+    map.addLayer(
+      {
+        id: CONTOUR_LAYER,
+        type: 'line',
+        source: CONTOUR_SOURCE,
+        'source-layer': 'contour',
+        minzoom: 9,
+        paint: {
+          'line-color': '#4a5568',
+          'line-width': ['interpolate', ['linear'], ['zoom'], 9, 0.4, 14, 1.1],
+          'line-opacity': 0.55,
+        },
+      },
+      before,
+    );
+  }
+}
+
+function firstSymbolLayerId(map: mapboxgl.Map): string | undefined {
+  return map.getStyle()?.layers?.find((layer) => layer.type === 'symbol')?.id;
+}
+
+/** 켠 렌즈 중 화각이 넓은 순으로 최대 2개만 고릅니다. */
+function pickFovCones(focals: number[], sensorWidthMm: number): number[] {
+  const unique = [...new Set(focals.filter((mm) => mm > 0))];
+  if (unique.length === 0) return [CAMERA_FOV_MM[0]];
+  return unique
+    .sort((a, b) => fieldOfView(b, sensorWidthMm) - fieldOfView(a, sensorWidthMm))
+    .slice(0, MAX_FOV_CONES);
 }
 
 function extrusionIds(map: mapboxgl.Map): string[] {
@@ -1004,7 +1093,7 @@ function setFovFill(map: mapboxgl.Map, sourceId: string, layerId: string, ring: 
       slot: 'top',
       paint: {
         'fill-color': FOV_LINE_COLOR,
-        'fill-opacity': 0.18,
+        'fill-opacity': 0.28,
       },
     });
   }
@@ -1044,9 +1133,10 @@ function rayTag(
   data: Record<string, string>,
 ): mapboxgl.Marker {
   const element = document.createElement('span');
-  element.className = 'ray-tag';
+  element.className = data.sightMeasure === 'true' ? 'ray-tag ray-tag-measure' : 'ray-tag';
   element.textContent = text;
-  element.style.color = color;
+  if (data.sightMeasure === 'true') element.style.color = '#F1F5F9';
+  else element.style.color = color;
   for (const [key, value] of Object.entries(data)) element.dataset[key] = value;
   return new mapboxgl.Marker({ element, anchor: 'center' }).setLngLat([lng, lat]).addTo(map);
 }
@@ -1202,18 +1292,23 @@ function MapAddressSearch({
       <label className="sr" htmlFor="map-address-query">
         주소
       </label>
-      <input
-        id="map-address-query"
-        name="address"
-        data-map-search-input
-        value={query}
-        placeholder="장소 또는 좌표 검색"
-        onChange={(event) => setQuery(event.target.value)}
-        autoComplete="off"
-      />
-      <button className="field-btn sea" type="submit" data-map-search-find disabled={busy}>
-        찾기
-      </button>
+      <div className="map-search-field">
+        <input
+          id="map-address-query"
+          name="address"
+          data-map-search-input
+          value={query}
+          placeholder="장소 또는 좌표 검색"
+          onChange={(event) => setQuery(event.target.value)}
+          autoComplete="off"
+        />
+        <button className="map-search-icon" type="submit" data-map-search-find disabled={busy} aria-label="검색">
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+            <circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" strokeWidth="2" />
+            <path d="M16.2 16.2 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+          </svg>
+        </button>
+      </div>
       {hits.length > 0 && (
         <div className="map-search-hits" data-map-search-hits>
           {hits.map((hit) => (

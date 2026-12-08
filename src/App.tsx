@@ -472,6 +472,7 @@ export function App() {
                 rim={skyRim}
                 onAddress={setAddressHit}
                 sensor={optics?.sensor}
+                focals={optics?.frames}
                 phone={phone}
               />
             </div>
