@@ -84,6 +84,7 @@ export function drawLensFrame(
     if (scene.moon) drawDisc(ctx, scene.moon, bearing, centerAlt, pxPerDeg, width, height);
   }
   if (skyline && skyline.length > 1) drawSkyline(ctx, width, height, centerAlt, pxPerDeg, skyline, false);
+  else drawFallbackRidge(ctx, width, height, horizon);
   let subjectPx = 0;
   if (subject && subject.heightDeg > 0) {
     subjectPx = subject.heightDeg * pxPerDeg;
@@ -215,13 +216,43 @@ function drawSkyline(
   const yOf = (altitude: number) => height / 2 - (altitude - centerAlt) * pxPerDeg;
   const xOf = (offset: number) => width / 2 + offset * pxPerDeg;
   if (!occluder) {
-    fillHorizon(ctx, height, columns, (column) => column.altitude, xOf, yOf, 'rgba(10, 14, 22, 0.96)');
-    strokeHorizon(ctx, columns, (column) => column.altitude, xOf, yOf, '#e8eef8', 1.6);
+    fillHorizon(ctx, height, columns, (column) => column.altitude, xOf, yOf, 'rgba(8, 12, 18, 0.97)');
+    strokeHorizon(ctx, columns, (column) => column.altitude, xOf, yOf, '#d8e0ec', 1.6);
     strokeHorizon(ctx, columns, (column) => column.groundAlt, xOf, yOf, '#F59E0B', 1.2);
     return;
   }
-  fillHorizon(ctx, height, columns, (column) => column.occludeAlt, xOf, yOf, 'rgba(8, 12, 18, 0.97)');
+  fillHorizon(ctx, height, columns, (column) => column.occludeAlt, xOf, yOf, 'rgba(6, 10, 16, 0.98)');
   strokeHorizon(ctx, columns, (column) => column.occludeAlt, xOf, yOf, '#F87171', 1.4);
+}
+
+/** 능선 표본이 없을 때 여명 하늘 아래 어두운 능선 실루엣만 그립니다. */
+function drawFallbackRidge(ctx: CanvasRenderingContext2D, width: number, height: number, horizon: number): void {
+  const base = Math.min(height - 4, Math.max(height * 0.42, horizon));
+  ctx.beginPath();
+  ctx.moveTo(0, height);
+  ctx.lineTo(0, base + 18);
+  const bumps = [
+    [0.08, -10],
+    [0.18, 22],
+    [0.3, -6],
+    [0.42, 34],
+    [0.55, 8],
+    [0.68, 28],
+    [0.8, -4],
+    [0.92, 16],
+    [1, 6],
+  ] as const;
+  for (const [t, dy] of bumps) ctx.lineTo(width * t, base + dy);
+  ctx.lineTo(width, height);
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(8, 12, 18, 0.97)';
+  ctx.fill();
+  ctx.strokeStyle = '#d8e0ec';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(0, base + 18);
+  for (const [t, dy] of bumps) ctx.lineTo(width * t, base + dy);
+  ctx.stroke();
 }
 
 function fillHorizon(
@@ -702,8 +733,8 @@ function dot(ctx: CanvasRenderingContext2D, x: number, y: number, color: string)
 }
 
 function skyFill(sunAlt: number): string {
-  if (sunAlt > 6) return '#1c2a42';
-  if (sunAlt > 0) return '#243552';
+  if (sunAlt > 6) return '#182436';
+  if (sunAlt > 0) return '#1b2740';
   if (sunAlt > -6) return '#131B2E';
   if (sunAlt > -12) return '#121925';
   return '#131B2E';

@@ -1180,8 +1180,16 @@ button:focus-visible, input:focus-visible {
 .mapboxgl-ctrl-attrib-button,
 .mapboxgl-ctrl-logo,
 a.mapboxgl-ctrl-logo,
-.mapboxgl-ctrl-bottom-right {
+.mapboxgl-ctrl-bottom-right,
+.mapboxgl-compact,
+.mapboxgl-compact-show {
   display: none !important;
+  visibility: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+  width: 0 !important;
+  height: 0 !important;
+  overflow: hidden !important;
 }
 .map-search {
   position: absolute;
@@ -1350,6 +1358,8 @@ a.mapboxgl-ctrl-logo,
   gap: 4px;
 }
 .inspector-head h2 {
+  display: block;
+  width: 100%;
   margin: 0;
   font-size: 1rem;
   font-weight: 700;
@@ -1363,6 +1373,11 @@ a.mapboxgl-ctrl-logo,
   margin: 0;
   color: var(--muted);
   font-size: 0.78rem;
+}
+.inspector-head .target-chip {
+  display: inline-flex;
+  align-self: flex-start;
+  max-width: 100%;
 }
 .coord-chips {
   display: flex;
@@ -1630,15 +1645,16 @@ a.mapboxgl-ctrl-logo,
 .sight-focal {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 6px;
+  gap: 8px;
 }
 .sight-focal .field-btn {
   height: 28px;
   min-height: 28px;
+  max-height: 28px;
   padding: 0 4px;
   font-size: 0.74rem;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: 6px !important;
   background: var(--bg);
   font-variant-numeric: tabular-nums;
 }
@@ -1650,8 +1666,9 @@ a.mapboxgl-ctrl-logo,
 .sight-sensor .field-btn {
   height: 28px;
   min-height: 28px;
+  max-height: 28px;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: 6px !important;
   background: var(--bg);
   font-size: 0.72rem;
   padding: 0 4px;
