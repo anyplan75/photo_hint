@@ -53,8 +53,8 @@ const SUN_RAY_SOURCE = 'geuttae-sun-ray';
 const SUN_RAY_LAYER = 'geuttae-sun-ray';
 const MOON_RAY_SOURCE = 'geuttae-moon-ray';
 const MOON_RAY_LAYER = 'geuttae-moon-ray';
-/** 지도에 그리는 대표 화각 콘은 켠 렌즈 중 가장 넓은 1~2개만입니다. */
-const MAX_FOV_CONES = 2;
+/** 지도에 그리는 대표 화각 콘은 켠 렌즈 중 가장 넓은 1개만입니다. */
+const MAX_FOV_CONES = 1;
 
 export function ShootMap({
   region,
@@ -272,7 +272,9 @@ export function ShootMap({
     map.on('rotate', rememberBearing);
     const hideMapChrome = () => {
       ensureTerrainLayers(map);
-      for (const node of map.getContainer().querySelectorAll('.mapboxgl-ctrl-attrib, .mapboxgl-ctrl-attrib-button, .mapboxgl-ctrl-logo')) {
+      for (const node of map.getContainer().querySelectorAll(
+        '.mapboxgl-ctrl-attrib, .mapboxgl-ctrl-attrib-button, .mapboxgl-ctrl-logo, .mapboxgl-compact-show, .mapboxgl-ctrl-bottom-right',
+      )) {
         node.remove();
       }
     };
@@ -281,6 +283,8 @@ export function ShootMap({
       hideMapChrome();
     });
     map.on('style.load', hideMapChrome);
+    const chromeWatch = new MutationObserver(hideMapChrome);
+    chromeWatch.observe(map.getContainer(), { childList: true, subtree: true });
     map.on('dragend', () => {
       const next = map.getCenter();
       onDragRef.current?.(next.lat, next.lng);
@@ -315,6 +319,7 @@ export function ShootMap({
     return () => {
       window.cancelAnimationFrame(frame);
       observer.disconnect();
+      chromeWatch.disconnect();
       markersRef.current.forEach((marker) => marker.remove());
       markersRef.current = [];
       sightMarkersRef.current.forEach((marker) => marker.remove());
@@ -541,8 +546,8 @@ export function ShootMap({
       } else {
         const sunEnd = rayEnd(map, origin, sky.sun.azimuth);
         const moonEnd = rayEnd(map, origin, sky.moon.azimuth);
-        setLine(map, SUN_RAY_SOURCE, SUN_RAY_LAYER, [[origin.lng, origin.lat], [sunEnd.lng, sunEnd.lat]], false, SUN_MARK_COLOR, 4);
-        setLine(map, MOON_RAY_SOURCE, MOON_RAY_LAYER, [[origin.lng, origin.lat], [moonEnd.lng, moonEnd.lat]], false, MOON_MARK_COLOR, 4);
+        setLine(map, SUN_RAY_SOURCE, SUN_RAY_LAYER, [[origin.lng, origin.lat], [sunEnd.lng, sunEnd.lat]], false, SUN_MARK_COLOR, 2.5);
+        setLine(map, MOON_RAY_SOURCE, MOON_RAY_LAYER, [[origin.lng, origin.lat], [moonEnd.lng, moonEnd.lat]], false, MOON_MARK_COLOR, 2.5);
         const sunLabel = pointFromBearing(origin.lat, origin.lng, sky.sun.azimuth, edgeMeters(map, origin, sky.sun.azimuth) * 0.62);
         const moonLabel = pointFromBearing(origin.lat, origin.lng, sky.moon.azimuth, edgeMeters(map, origin, sky.moon.azimuth) * 0.62);
         rayMarkersRef.current.push(
@@ -567,13 +572,13 @@ export function ShootMap({
           setFovFill(map, fovFillSource(mm), fovFillLayer(mm), null);
         }
       }
-      active.forEach((mm, index) => {
+      // 대표 렌즈 1개 콘만 — 초점거리 숫자·다중 선 겹침을 막습니다.
+      active.forEach((mm) => {
         const half = fieldOfView(mm, chosen.widthMm) / 2;
         const left = rayEnd(map, origin, bearing - half);
         const right = rayEnd(map, origin, bearing + half);
         const fan = fanPolygon(origin, bearing, half, reach);
-        // 반투명 콘 채우기는 가장 넓은 대표 렌즈 1개만, 테두리는 최대 2개.
-        setFovFill(map, fovFillSource(mm), fovFillLayer(mm), index === 0 ? fan : null);
+        setFovFill(map, fovFillSource(mm), fovFillLayer(mm), fan);
         setLine(
           map,
           fovSource(mm),
@@ -585,7 +590,7 @@ export function ShootMap({
           ],
           false,
           FOV_LINE_COLOR,
-          index === 0 ? 2 : 1.15,
+          2,
         );
       });
     };
@@ -819,22 +824,26 @@ function ensureTerrainLayers(map: mapboxgl.Map): void {
       maxzoom: 14,
     });
   }
+  const before = firstSymbolLayerId(map);
   if (!map.getLayer(HILLSHADE_LAYER)) {
-    const before = firstSymbolLayerId(map);
     map.addLayer(
       {
         id: HILLSHADE_LAYER,
         type: 'hillshade',
         source: DEM_SOURCE,
         paint: {
-          'hillshade-exaggeration': 0.55,
-          'hillshade-shadow-color': '#07090d',
-          'hillshade-highlight-color': '#c8d2e0',
-          'hillshade-accent-color': '#6b778a',
+          'hillshade-exaggeration': 0.8,
+          'hillshade-shadow-color': '#05070a',
+          'hillshade-highlight-color': '#d5dde8',
+          'hillshade-accent-color': '#7a8699',
         },
       },
       before,
     );
+  } else {
+    map.setPaintProperty(HILLSHADE_LAYER, 'hillshade-exaggeration', 0.8);
+    map.setPaintProperty(HILLSHADE_LAYER, 'hillshade-highlight-color', '#d5dde8');
+    map.setPaintProperty(HILLSHADE_LAYER, 'hillshade-accent-color', '#7a8699');
   }
   if (!map.getSource(CONTOUR_SOURCE)) {
     map.addSource(CONTOUR_SOURCE, {
@@ -843,22 +852,44 @@ function ensureTerrainLayers(map: mapboxgl.Map): void {
     });
   }
   if (!map.getLayer(CONTOUR_LAYER)) {
-    const before = firstSymbolLayerId(map);
     map.addLayer(
       {
         id: CONTOUR_LAYER,
         type: 'line',
         source: CONTOUR_SOURCE,
         'source-layer': 'contour',
-        minzoom: 9,
+        minzoom: 8,
         paint: {
-          'line-color': '#4a5568',
-          'line-width': ['interpolate', ['linear'], ['zoom'], 9, 0.4, 14, 1.1],
-          'line-opacity': 0.55,
+          'line-color': '#6f7a8c',
+          'line-width': [
+            'interpolate',
+            ['linear'],
+            ['zoom'],
+            8,
+            ['case', ['==', ['%', ['get', 'ele'], 100], 0], 1.0, 0.5],
+            14,
+            ['case', ['==', ['%', ['get', 'ele'], 100], 0], 1.6, 0.85],
+          ],
+          'line-opacity': 0.7,
         },
       },
       before,
     );
+  } else {
+    map.setPaintProperty(CONTOUR_LAYER, 'line-color', '#6f7a8c');
+    map.setPaintProperty(CONTOUR_LAYER, 'line-opacity', 0.7);
+  }
+  // 육지·물 대비를 조금 올려 빈 검정처럼 보이지 않게 합니다.
+  for (const layer of map.getStyle()?.layers ?? []) {
+    if (layer.type !== 'fill' || !('source-layer' in layer)) continue;
+    const sourceLayer = layer['source-layer'];
+    if (sourceLayer === 'land' || sourceLayer === 'landcover' || sourceLayer === 'landuse') {
+      try {
+        map.setPaintProperty(layer.id, 'fill-color', '#1a1f28');
+      } catch {
+        /* 스타일 잠금 레이어는 건너뜁니다. */
+      }
+    }
   }
 }
 
@@ -1093,9 +1124,11 @@ function setFovFill(map: mapboxgl.Map, sourceId: string, layerId: string, ring: 
       slot: 'top',
       paint: {
         'fill-color': FOV_LINE_COLOR,
-        'fill-opacity': 0.28,
+        'fill-opacity': 0.36,
       },
     });
+  } else {
+    map.setPaintProperty(layerId, 'fill-opacity', 0.36);
   }
 }
 
