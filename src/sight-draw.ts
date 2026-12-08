@@ -180,10 +180,10 @@ export function drawProfile(ctx: CanvasRenderingContext2D, width: number, height
   ctx.beginPath();
   ctx.moveTo(xOf(0), yOf(profile.cameraAbs));
   ctx.lineTo(xOf(profile.groundM), yOf(profile.subjectTop));
-  ctx.strokeStyle = profile.blocked ? '#ff6b4a' : '#d6f25c';
+  ctx.strokeStyle = profile.blocked ? '#F87171' : '#F59E0B';
   ctx.lineWidth = 1.5;
   ctx.stroke();
-  dot(ctx, xOf(0), yOf(profile.cameraAbs), '#d6f25c');
+  dot(ctx, xOf(0), yOf(profile.cameraAbs), '#F59E0B');
   if (!profile.blocked && profile.subjectGround !== null) {
     const feet = yOf(profile.subjectGround);
     const head = yOf(profile.subjectTop);
@@ -195,8 +195,8 @@ export function drawProfile(ctx: CanvasRenderingContext2D, width: number, height
     ctx.stroke();
   }
   if (profile.ridge) {
-    dot(ctx, xOf(profile.ridge.distanceM), yOf(profile.ridge.elevationM), '#ff6b4a');
-    ctx.fillStyle = '#ffb199';
+    dot(ctx, xOf(profile.ridge.distanceM), yOf(profile.ridge.elevationM), '#F87171');
+    ctx.fillStyle = '#F87171';
     ctx.fillText('능선', xOf(profile.ridge.distanceM) - 12, yOf(profile.ridge.elevationM) - 6);
   }
   ctx.fillStyle = '#9eb5bd';
@@ -217,11 +217,11 @@ function drawSkyline(
   if (!occluder) {
     fillHorizon(ctx, height, columns, (column) => column.altitude, xOf, yOf, 'rgba(28, 52, 34, 0.94)');
     strokeHorizon(ctx, columns, (column) => column.altitude, xOf, yOf, '#f3f6ea', 1.6);
-    strokeHorizon(ctx, columns, (column) => column.groundAlt, xOf, yOf, '#d6f25c', 1.2);
+    strokeHorizon(ctx, columns, (column) => column.groundAlt, xOf, yOf, '#F59E0B', 1.2);
     return;
   }
   fillHorizon(ctx, height, columns, (column) => column.occludeAlt, xOf, yOf, 'rgba(16, 28, 20, 0.96)');
-  strokeHorizon(ctx, columns, (column) => column.occludeAlt, xOf, yOf, '#ffb199', 1.4);
+  strokeHorizon(ctx, columns, (column) => column.occludeAlt, xOf, yOf, '#F87171', 1.4);
 }
 
 function fillHorizon(
@@ -338,7 +338,7 @@ function haloText(ctx: CanvasRenderingContext2D, text: string, x: number, y: num
 function drawSubject(ctx: CanvasRenderingContext2D, cx: number, cy: number, pxPerDeg: number, subject: FrameSubject): void {
   ctx.save();
   ctx.strokeStyle = subject.hidden ? 'rgba(255, 177, 153, 0.95)' : '#14200a';
-  ctx.fillStyle = subject.hidden ? 'rgba(255, 177, 153, 0.85)' : '#d6f25c';
+  ctx.fillStyle = subject.hidden ? 'rgba(248, 113, 113, 0.85)' : '#F59E0B';
   ctx.lineWidth = 1;
   ctx.setLineDash(subject.hidden ? [2, 2] : []);
   if (subject.kind === 'object') {

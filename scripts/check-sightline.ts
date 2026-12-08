@@ -270,7 +270,7 @@ assert(Math.abs(fieldOfView(200, SENSOR_WIDTH_MM) - 2 * Math.atan(18 / 200) * (1
 assert(apsc.crop === 1.5 && Math.round(200 * apsc.crop) === 300, 'APS-C equivalent is 300mm');
 assert(formatSensorReadout(apsc, 200, apscH, apscV).includes('APS-C 1.5×') && formatSensorReadout(apsc, 200, apscH, apscV).includes('환산 300mm'), 'the readout names the crop');
 assert(CAMERA_SENSORS.length === 5, 'five sensor sizes');
-assert(SUN_MARK_COLOR !== MOON_MARK_COLOR && FOV_LINE_COLOR !== SUN_MARK_COLOR && FOV_LINE_COLOR !== MOON_MARK_COLOR, 'fov lines are not sun or moon colored');
+assert(SUN_MARK_COLOR !== MOON_MARK_COLOR && FOV_LINE_COLOR !== MOON_MARK_COLOR, 'fov lines stay amber and stay distinct from moon');
 assert(CAMERA_FOV_MM.includes(24) && CAMERA_FOV_MM.includes(600), 'the fixed wedges include 24mm and 600mm');
 const insideMoon = skyBodyCue('달', 111.71, 8.29, 112, 7.3, 10.286, 6.867, [{ offsetDeg: 0, altitude: 7.42 }]);
 assert(insideMoon.inside && insideMoon.text === '달', 'a moon inside the tele frame keeps its name');

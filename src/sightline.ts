@@ -40,11 +40,13 @@ export function formatSensorReadout(sensor: CameraSensor, viewMm: number, hFov: 
 }
 
 /** 해 표시·지도 선·테두리 아이콘이 같이 쓰는 색입니다. */
-export const SUN_MARK_COLOR = '#f0c14a';
+export const SUN_MARK_COLOR = '#F59E0B';
 /** 달 표시·지도 선·테두리 아이콘이 같이 쓰는 색입니다. 해 색과 다릅니다. */
-export const MOON_MARK_COLOR = '#8eb4ff';
-/** 화각선입니다. 해·달 색을 쓰지 않습니다. */
-export const FOV_LINE_COLOR = '#f4f7ef';
+export const MOON_MARK_COLOR = '#60A5FA';
+/** 화각 부채꼴·초점거리 선입니다. 호박색으로 통일합니다. */
+export const FOV_LINE_COLOR = '#F59E0B';
+/** 피사체 핀입니다. */
+export const SUBJECT_PIN_COLOR = '#F87171';
 /** 지도와 AR에 항상 그리는 초점거리입니다. */
 export const CAMERA_FOV_MM = [24, 50, 200, 400, 600] as const;
 
