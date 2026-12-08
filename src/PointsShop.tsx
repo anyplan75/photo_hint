@@ -116,38 +116,38 @@ export function PointsShop({ loggedIn }: { loggedIn: boolean }) {
 
   return (
     <div className="points-shop" data-points-shop={native ? 'native' : 'web'}>
-      <p className="book-spec">
-        <span>포인트 팩</span>
-        100개·1000개 팩은 기본 개수에 10% 보너스를 서버가 가산합니다. 스토어 상품은 기본 개수만 판매합니다.
-      </p>
-      <ul className="points-pack-list">
+      <ul className="points-pack-list packs-row">
         {POINT_PACKS.map((pack) => {
           const store = storeById[pack.productId];
           const priceText = store?.priceLabel ?? `약 ${formatWon(pack.listPriceWon)}`;
+          const featured = Boolean(pack.bonusLabel && pack.basePoints === 100);
           return (
-            <li key={pack.productId} className="points-pack" data-product={pack.productId}>
+            <li
+              key={pack.productId}
+              className={featured ? 'points-pack featured' : 'points-pack'}
+              data-product={pack.productId}
+            >
               <div>
-                <strong>{pack.title}</strong>
+                <strong>{pack.totalPoints} P</strong>
                 {pack.bonusLabel ? <span className="points-bonus">{pack.bonusLabel}</span> : null}
                 <span className="points-price">{priceText}</span>
-                <span className="points-total">지급 {pack.totalPoints}포인트</span>
               </div>
               <button
                 type="button"
-                className="ghost slim"
+                className={featured ? 'field-btn good' : 'field-btn'}
                 data-buy={pack.productId}
                 disabled={!loggedIn || status.kind === 'busy' || !native}
                 onClick={() => void buy(pack)}
               >
-                {!native ? '앱에서 구매' : '구매'}
+                {!native ? '앱에서' : '구매'}
               </button>
             </li>
           );
         })}
       </ul>
       {!native && (
-        <p className="note">
-          웹에서는 결제를 열지 않습니다. 아이폰·아이패드 앱(또는 맥에서 연 아이폰 앱)의 App Store 결제만 사용합니다.
+        <p className="ko-store-badge" data-web-store-note>
+          웹에서는 결제 없음 · 아이폰·아이패드 앱에서만 충전
         </p>
       )}
       {native && loggedIn && (
@@ -158,6 +158,7 @@ export function PointsShop({ loggedIn }: { loggedIn: boolean }) {
       {status.kind === 'busy' && <p className="note">{status.detail}</p>}
       {status.kind === 'ok' && <p className="note" data-shop-ok>{status.detail}</p>}
       {status.kind === 'error' && <p className="note error" data-shop-error>{status.detail}</p>}
+      <p className="note">부가세 포함 가격은 스토어 표시를 따릅니다.</p>
     </div>
   );
 }

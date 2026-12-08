@@ -115,6 +115,12 @@ export interface StoredReference {
   source: SourceId;
   addedAt: string;
   sceneChoice?: SceneChoice;
+  /** 링크 미리보기·앨범 썸네일 캐시 키(IndexedDB/네이티브 파일). */
+  thumbCacheKey?: string;
+  /** 미리보기에서 읽은 제목(선택). */
+  thumbTitle?: string;
+  /** 사용자가 앨범·파일로 직접 지정했는지. */
+  thumbManual?: boolean;
 }
 
 export function loadReferences(): StoredReference[] {
