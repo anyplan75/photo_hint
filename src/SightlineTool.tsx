@@ -350,12 +350,19 @@ export function SightlineTool({
     setMinutes(hour * 60 + minute);
   }
 
-  const placeTitle = [photographer?.name, subject?.name].filter(Boolean).join(' · ') || '작가와 피사체를 지도에 두세요';
+  const named = [photographer?.name, subject?.name].filter(Boolean);
+  const placeTitle = named.length
+    ? named.join(' · ')
+    : photographer && subject
+      ? '시선 · 촬영'
+      : '작가와 피사체를 지도에 두세요';
   const parts = seoulParts(when);
   const weekday = ['일', '월', '화', '수', '목', '금', '토'][new Date(parts.year, parts.month - 1, parts.day).getDay()];
   const dateLabel = `${parts.year}. ${String(parts.month).padStart(2, '0')}. ${String(parts.day).padStart(2, '0')}. (${weekday})`;
   const moonIllum = scene ? Math.round(Illumination(Body.Moon, when).phase_fraction * 100) : null;
-  const viewfinderSpec = `${sensor.name} · ${[...frames].sort((a, b) => a - b).map((mm) => `${mm}mm`).join(' / ') || '화각 없음'} · 화각 ${hFov.toFixed(1)}° × ${vFov.toFixed(1)}°`;
+  const viewfinderSpec = `${sensor.name} · ${[...frames].sort((a, b) => a - b).map((mm) => `${mm}mm`).join(' / ') || '화각 없음'} · 화각 ${hFov.toFixed(1)}° × ${vFov.toFixed(1)}° · 가상 뷰파인더`;
+  const sensorChoices = CAMERA_SENSORS.filter((item) => item.id !== 'canon');
+  const clockLabel = formatSeoulClock(when);
 
   return (
     <section
@@ -397,7 +404,7 @@ export function SightlineTool({
       data-moon-shape={scene?.moon.moonShapeDeg ?? ''}
       data-blocked={profile?.blocked === null || profile?.blocked === undefined ? 'unknown' : profile.blocked ? 'yes' : 'no'}
       data-terrain={terrainState}
-      data-clock={formatSeoulClock(when)}
+      data-clock={clockLabel}
       data-day={seoulParts(when).day}
       data-month={seoulParts(when).month}
       data-month-days={daysInMonth(seoulParts(when).year, seoulParts(when).month)}
@@ -413,31 +420,31 @@ export function SightlineTool({
       data-sim={phone ? (running ? 'run' : 'setup') : 'wide'}
     >
       <header className="inspector-head">
-        <h2>시선 &amp; 촬영 시뮬레이션</h2>
-        <p className="inspector-place">{placeTitle}</p>
-        <div className="coord-chips">
-          {photographer ? (
-            <span className="coord-chip" data-points-author>
-              작가 {photographer.lat.toFixed(5)}, {photographer.lng.toFixed(5)}
-            </span>
-          ) : null}
+        <div className="inspector-title-row">
+          <div>
+            <h2>시선 &amp; 촬영 시뮬레이션</h2>
+            <p className="inspector-place">{placeTitle}</p>
+          </div>
           {subject ? (
-            <span className="coord-chip" data-points-subject>
-              피사체 {subject.lat.toFixed(5)}, {subject.lng.toFixed(5)}
+            <span className="coord-chip target-chip" data-points-subject>
+              <svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true">
+                <circle cx="12" cy="12" r="7" />
+                <circle cx="12" cy="12" r="2.5" />
+                <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
+              </svg>
+              대상 {subject.lat.toFixed(5)}, {subject.lng.toFixed(5)}
             </span>
           ) : null}
         </div>
       </header>
 
-      <div className="sight-row">
+      <div className="sight-pin-bar">
         <button type="button" className="field-btn" data-place="photographer" aria-pressed={photographer !== null} onClick={() => onDrop('photographer')}>
           작가위치
         </button>
         <button type="button" className="field-btn" data-place="subject" aria-pressed={subject !== null} onClick={() => onDrop('subject')}>
           피사체위치
         </button>
-      </div>
-      <div className="sight-row">
         <select aria-label="작가 자리" data-pick="photographer" value="" onChange={(event) => pick(event.target.value, choices, onPhotographer)}>
           <option value="">작가 · 추천·저장</option>
           {choices.map((choice) => (
@@ -459,7 +466,7 @@ export function SightlineTool({
       <article className="inspector-card" data-card="camera">
         <h3>카메라 · 렌즈</h3>
         <div className="sight-row sight-sensor" role="group" aria-label="센서">
-          {CAMERA_SENSORS.map((item) => (
+          {sensorChoices.map((item) => (
             <button
               key={item.id}
               type="button"
@@ -488,65 +495,48 @@ export function SightlineTool({
             </button>
           ))}
         </div>
-        <div className="sight-row">
-          <button type="button" className="field-btn" data-subject-kind="person" aria-pressed={kind === 'person'} onClick={() => setKind('person')}>
-            사람
-          </button>
-          <button type="button" className="field-btn" data-subject-kind="object" aria-pressed={kind === 'object'} onClick={() => setKind('object')}>
-            사물
-          </button>
-          {kind === 'person' ? (
+        <div className="sight-height-row">
+          <label>
+            피사체 높이
+            <input data-subject-height value={heightText} inputMode="decimal" onChange={(event) => setHeightText(event.target.value)} />
+            m
+          </label>
+          {kind === 'object' ? (
             <label>
-              키
-              <input data-subject-height value={heightText} inputMode="decimal" onChange={(event) => setHeightText(event.target.value)} />
+              가로
+              <input data-subject-width value={widthText} inputMode="decimal" onChange={(event) => setWidthText(event.target.value)} />
               m
             </label>
-          ) : (
-            <>
-              <label>
-                가로
-                <input data-subject-width value={widthText} inputMode="decimal" onChange={(event) => setWidthText(event.target.value)} />
-                m
-              </label>
-              <label>
-                세로
-                <input data-subject-height value={heightText} inputMode="decimal" onChange={(event) => setHeightText(event.target.value)} />
-                m
-              </label>
-            </>
-          )}
+          ) : null}
           <label>
             촬영 높이
             <input data-camera-height value={cameraText} inputMode="decimal" onChange={(event) => setCameraText(event.target.value)} />
             m
           </label>
+          <div className="sight-kind-toggle" role="group" aria-label="피사체 종류">
+            <button type="button" className="field-btn" data-subject-kind="person" aria-pressed={kind === 'person'} onClick={() => setKind('person')}>
+              사람
+            </button>
+            <button type="button" className="field-btn" data-subject-kind="object" aria-pressed={kind === 'object'} onClick={() => setKind('object')}>
+              사물
+            </button>
+          </div>
         </div>
-        <div className="sight-meta">
-          <span>
-            대상 {heightText}m · 촬영 {cameraText}m
-          </span>
-          <span data-points>
-            작가 {placeText(photographer)}
-            <br />
-            피사체 {placeText(subject)}
-          </span>
+        <div className="sight-meta" data-points>
+          <span>작가 {placeText(photographer)}</span>
+          <span>대상 {placeText(subject)}</span>
         </div>
       </article>
 
       <article className="inspector-card" data-card="sky">
         <h3>태양 · 달 · 시간</h3>
-        <div className="sight-row">
+        <div className="sight-date-row">
           <label>
             날짜
             <input data-sky-date type="date" value={dateStr} onChange={(event) => applyDate(event.target.value)} />
           </label>
-          <span className="sight-meta">
-            <strong>{dateLabel}</strong>
-          </span>
-        </div>
-        <div className="sight-row">
-          <label className="sight-scrub">
-            {seoulParts(when).month}월
+          <strong>{dateLabel}</strong>
+          <label className="sight-scrub sight-day-scrub">
             <input
               data-date-scrub
               type="range"
@@ -555,18 +545,17 @@ export function SightlineTool({
               value={seoulParts(when).day}
               onChange={(event) => applyDay(Number(event.target.value))}
             />
-            {seoulParts(when).day}일
           </label>
         </div>
-        <div className="sight-row">
-          <label>
-            시각
+        <div className="sight-time-row">
+          <label className="sight-clock">
+            <span>{clockLabel}</span>
             <input data-sky-time type="time" value={clockFromMinutes(minutes)} onChange={(event) => applyClock(event.target.value)} />
           </label>
           <label className="sight-scrub">
             <input data-time-scrub type="range" min={0} max={1439} value={minutes} onChange={(event) => setMinutes(Number(event.target.value))} />
           </label>
-          <button type="button" className="field-btn good" data-time-play aria-pressed={playing} onClick={() => setPlaying((current) => !current)}>
+          <button type="button" className="field-btn play" data-time-play aria-pressed={playing} onClick={() => setPlaying((current) => !current)}>
             {playing ? '멈춤' : '재생'}
           </button>
         </div>
@@ -590,11 +579,11 @@ export function SightlineTool({
         </dl>
         {profile?.blocked === true ? <p className="ridge-banner">능선 가림 — {blockText}</p> : null}
         {profile?.blocked !== true && blockText ? <p className="sight-meta">{blockText}</p> : null}
-        {terrainNote ? <p className="sight-meta">{terrainNote}</p> : null}
-        {skylineNote && skylineNote !== terrainNote ? <p className="sight-meta">{skylineNote}</p> : null}
-        {activeText ? <p className="sight-meta">지금 {activeText}</p> : null}
+        {terrainNote ? <p className="sight-meta quiet-note">{terrainNote}</p> : null}
+        {skylineNote && skylineNote !== terrainNote ? <p className="sight-meta quiet-note">{skylineNote}</p> : null}
+        {activeText ? <p className="sight-meta quiet-note">지금 {activeText}</p> : null}
         {sunPhrase || moonPhrase ? (
-          <p className="sight-meta">
+          <p className="sight-meta quiet-note">
             {sunPhrase ? `해 ${sunPhrase}` : ''}
             {sunPhrase && moonPhrase ? ' · ' : ''}
             {moonPhrase ? `달 ${moonPhrase}` : ''}
@@ -609,7 +598,7 @@ export function SightlineTool({
       ) : null}
 
       <article className="inspector-card" data-card="viewfinder">
-        <h3>가상 뷰파인더</h3>
+        <h3>가상 뷰파인더 (VR 시뮬레이션)</h3>
         {frameNode(phone, running, frameHost, frameBox, frameRef, viewfinderSpec, hFov, vFov)}
         {phone ? null : <canvas ref={stripRef} className="sight-strip" data-sight-strip />}
         {phone ? null : <canvas ref={profileRef} className="sight-profile" data-sight-profile />}

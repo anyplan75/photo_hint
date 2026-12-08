@@ -5,7 +5,7 @@ export const SENSOR_WIDTH_MM = 36;
 export const SENSOR_HEIGHT_MM = 24;
 export const LENS_PRESETS = [24, 35, 50, 85, 135, 200] as const;
 /** 프레임에 겹쳐 그리는 초점거리입니다. 화면은 켠 것 중 가장 넓은 화각입니다. */
-export const FRAME_FOCALS = [24, 35, 50, 70, 85, 125, 200, 300, 400, 600] as const;
+export const FRAME_FOCALS = [24, 35, 50, 70, 85, 135, 200, 300, 400, 600] as const;
 /** 화각선을 모두 껐을 때 쓰는 화면입니다. */
 export const VIEW_FOCAL_MM = 24;
 
