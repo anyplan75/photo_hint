@@ -132,7 +132,7 @@ export function PlaceSchedule({
 
   return (
     <section className="book-card place-schedule" data-place-schedule={point.id} aria-labelledby="place-schedule-title">
-      <p className="book-kicker">촬영 일정</p>
+      <p className="book-kicker">AI 촬영 일정 브리핑</p>
       <h3 id="place-schedule-title">{point.name}</h3>
       <p className="book-spec" data-points-price>
         <span>분석 요금</span>

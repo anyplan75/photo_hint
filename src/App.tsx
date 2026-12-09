@@ -30,6 +30,7 @@ import { ShootMap, type SelectionView } from './ShootMap';
 import { SightlineTool, type SightChoice } from './SightlineTool';
 import type { SightOptics, SightPlace, SkyRim } from './sightline';
 import type { ShootPoint } from './shoot-points';
+import { loadThumbRecord, saveThumbRecord } from './reference-thumbs';
 import { parseReferenceAddress, referenceKey } from './sources';
 import {
   loadReferences,
@@ -364,8 +365,35 @@ export function App() {
       setUrlError('이미 넣어 둔 페이지입니다.');
       return;
     }
+    const id = referenceKey(parsed.url);
+    let thumbCacheKey: string | undefined;
+    let thumbManual: boolean | undefined;
+    try {
+      const draft = sessionStorage.getItem('geuttae-draft-thumb');
+      if (draft) {
+        const parsedDraft = JSON.parse(draft) as { key?: string };
+        if (parsedDraft.key) {
+          thumbCacheKey = id;
+          thumbManual = true;
+          void (async () => {
+            const record = await loadThumbRecord(parsedDraft.key!);
+            if (record?.dataUrl) await saveThumbRecord(id, record.dataUrl, record.title);
+          })();
+        }
+        sessionStorage.removeItem('geuttae-draft-thumb');
+      }
+    } catch {
+      // 드래프트 썸네일 없으면 링크 미리보기·폴백만 씁니다.
+    }
     const next = [
-      { id: referenceKey(parsed.url), url: parsed.url, source: parsed.source, addedAt: new Date().toISOString() },
+      {
+        id,
+        url: parsed.url,
+        source: parsed.source,
+        addedAt: new Date().toISOString(),
+        thumbCacheKey,
+        thumbManual,
+      },
       ...references,
     ];
     writeReferences(next);
@@ -388,6 +416,54 @@ export function App() {
     const next = references.filter((item) => item.id !== id);
     writeReferences(next);
     setReferences(next);
+  }
+
+  const patchReferenceThumb = useCallback(
+    (id: string, meta: { thumbCacheKey: string; thumbTitle?: string; thumbManual?: boolean }) => {
+      setReferences((prev) => {
+        if (!prev.some((item) => item.id === id)) return prev;
+        const next = prev.map((item) =>
+          item.id === id
+            ? {
+                ...item,
+                thumbCacheKey: meta.thumbCacheKey,
+                thumbTitle: meta.thumbTitle ?? item.thumbTitle,
+                thumbManual: meta.thumbManual ?? item.thumbManual,
+              }
+            : item,
+        );
+        writeReferences(next);
+        return next;
+      });
+    },
+    [],
+  );
+
+  async function saveCurrentMapPoint() {
+    const mapCenter = readMapCenter.current?.() ?? center;
+    const name = regionTitle?.trim() || `자리 ${mapCenter.lat.toFixed(3)}, ${mapCenter.lng.toFixed(3)}`;
+    if (
+      sync.points.some(
+        (point) => Math.abs(point.lat - mapCenter.lat) < 0.0003 && Math.abs(point.lng - mapCenter.lng) < 0.0003,
+      )
+    ) {
+      setStatus('이미 내 자리로 저장한 좌표입니다.');
+      return;
+    }
+    const point: ShootPoint = {
+      id: crypto.randomUUID(),
+      region: regionName,
+      name,
+      lat: mapCenter.lat,
+      lng: mapCenter.lng,
+      savedAt: new Date().toISOString(),
+    };
+    try {
+      await sync.addPoint(point);
+      afterPointSaved(point);
+    } catch {
+      setStatus('계정에 저장하지 못했습니다. 다시 시도해 주세요.');
+    }
   }
 
   function toggleScene(nextScene: SceneChoice) {
@@ -630,6 +706,8 @@ export function App() {
             onAdd={addReference}
             onChoose={chooseScene}
             onRemove={removeReference}
+            onThumbMeta={patchReferenceThumb}
+            onOpenMapTab={() => setTab('map')}
           />
         )}
         {shown === 'events' && (
@@ -653,6 +731,7 @@ export function App() {
             scheduleToken={scheduleToken}
             uid={session.uid}
             onAnalyze={openPoint}
+            onSaveCurrent={() => void saveCurrentMapPoint()}
             onDelete={(point) => {
               void sync.removePoint(point.id);
             }}

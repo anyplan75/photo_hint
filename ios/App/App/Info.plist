@@ -16,6 +16,8 @@
 	<string>AR에서 지금 보이는 풍경 위에 해와 달을 겹쳐 보여 줍니다.</string>
 	<key>NSMotionUsageDescription</key>
 	<string>폰이 향한 방향에 맞춰 하늘의 해와 달 위치를 맞춥니다.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>참고 도감 카드에 넣을 썸네일을 앨범에서 고릅니다.</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
