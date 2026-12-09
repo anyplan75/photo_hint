@@ -29,6 +29,7 @@ import { SettingsScreen } from './SettingsScreen';
 import { ShootMap, type SelectionView } from './ShootMap';
 import { SightlineTool, type SightChoice } from './SightlineTool';
 import type { SightOptics, SightPlace, SkyRim } from './sightline';
+import type { ShootComposition, SightComposeDraft } from './shoot-composition';
 import type { ShootPoint } from './shoot-points';
 import { loadThumbRecord, saveThumbRecord } from './reference-thumbs';
 import { parseReferenceAddress, referenceKey } from './sources';
@@ -70,6 +71,9 @@ export function App() {
   const [photographer, setPhotographer] = useState<SightPlace | null>(null);
   const [subjectPlace, setSubjectPlace] = useState<SightPlace | null>(null);
   const readMapCenter = useRef<(() => { lat: number; lng: number } | null) | null>(null);
+  const composeDraft = useRef<SightComposeDraft | null>(null);
+  const [composeSeed, setComposeSeed] = useState<ShootComposition | null>(null);
+  const [composeSeedToken, setComposeSeedToken] = useState(0);
   const [simRun, setSimRun] = useState(false);
   const [frameHost, setFrameHost] = useState<HTMLDivElement | null>(null);
   const [ridge, setRidge] = useState<SightPlace | null>(null);
@@ -315,8 +319,66 @@ export function App() {
     setCenter({ lat: point.lat, lng: point.lng });
     setFly({ lat: point.lat, lng: point.lng, token: Date.now() });
     setSelectRequest({ kind: 'point', id: point.id });
+    restoreComposition(point.composition);
     setGuideOpen(true);
     setTab('map');
+  }
+
+  function restoreComposition(composition: ShootComposition | null | undefined) {
+    if (!composition) {
+      setComposeSeed(null);
+      return;
+    }
+    if (composition.photographer) {
+      setPhotographer({
+        lat: composition.photographer.lat,
+        lng: composition.photographer.lng,
+        name: composition.photographer.name ?? null,
+      });
+    }
+    if (composition.subject) {
+      setSubjectPlace({
+        lat: composition.subject.lat,
+        lng: composition.subject.lng,
+        name: composition.subject.name ?? null,
+      });
+    }
+    if (composition.ridge) {
+      setRidge({
+        lat: composition.ridge.lat,
+        lng: composition.ridge.lng,
+        name: composition.ridge.name ?? null,
+      });
+    } else if (composition.ridge === null) {
+      setRidge(null);
+    }
+    setComposeSeed(composition);
+    setComposeSeedToken((token) => token + 1);
+  }
+
+  function currentComposition(): ShootComposition | undefined {
+    const draft = composeDraft.current;
+    const composition: ShootComposition = {};
+    if (photographer) {
+      composition.photographer = { lat: photographer.lat, lng: photographer.lng, name: photographer.name };
+    }
+    if (subjectPlace) {
+      composition.subject = { lat: subjectPlace.lat, lng: subjectPlace.lng, name: subjectPlace.name };
+    }
+    if (ridge) {
+      composition.ridge = { lat: ridge.lat, lng: ridge.lng, name: ridge.name };
+    }
+    if (draft) {
+      composition.sensorId = draft.sensorId;
+      composition.frames = [...draft.frames];
+      composition.subjectKind = draft.subjectKind;
+      composition.subjectHeightM = draft.subjectHeightM;
+      composition.subjectWidthM = draft.subjectWidthM;
+      composition.cameraHeightM = draft.cameraHeightM;
+      composition.dateStr = draft.dateStr;
+      composition.minutes = draft.minutes;
+    }
+    return Object.keys(composition).length > 0 ? composition : undefined;
   }
 
   async function saveMineFromGuide() {
@@ -327,6 +389,7 @@ export function App() {
       setStatus('이미 내 자리로 저장한 좌표입니다.');
       return;
     }
+    const composition = currentComposition();
     const point: ShootPoint = {
       id: crypto.randomUUID(),
       region: regionName,
@@ -335,10 +398,15 @@ export function App() {
       lng: place.lng,
       savedAt: new Date().toISOString(),
       note: place.spot?.address ?? undefined,
+      ...(composition ? { composition } : {}),
     };
     try {
       await sync.addPoint(point);
-      setStatus(`${place.name} 자리를 내 자리로 저장했습니다. 촬영 일정을 만듭니다.`);
+      setStatus(
+        composition?.photographer || composition?.subject
+          ? `${place.name} 자리와 구도를 저장했습니다. 촬영 일정을 만듭니다.`
+          : `${place.name} 자리를 내 자리로 저장했습니다. 촬영 일정을 만듭니다.`,
+      );
       setScheduleFocusId(point.id);
       setScheduleToken((token) => token + 1);
       setTab('mine');
@@ -450,6 +518,7 @@ export function App() {
       setStatus('이미 내 자리로 저장한 좌표입니다.');
       return;
     }
+    const composition = currentComposition();
     const point: ShootPoint = {
       id: crypto.randomUUID(),
       region: regionName,
@@ -457,6 +526,7 @@ export function App() {
       lat: mapCenter.lat,
       lng: mapCenter.lng,
       savedAt: new Date().toISOString(),
+      ...(composition ? { composition } : {}),
     };
     try {
       await sync.addPoint(point);
@@ -545,6 +615,7 @@ export function App() {
                   removePoint: sync.removePoint,
                 }}
                 onPointSaved={afterPointSaved}
+                compositionForSave={currentComposition}
                 rim={skyRim}
                 onAddress={setAddressHit}
                 sensor={optics?.sensor}
@@ -568,12 +639,17 @@ export function App() {
                   const here = live ?? center;
                   const label = regionTitle && regionTitle !== '선택한 지역' ? regionTitle : null;
                   const place = { lat: here.lat, lng: here.lng, name: label };
-                  if (role === 'photographer') setPhotographer((current) => current ?? place);
-                  if (role === 'subject') setSubjectPlace((current) => current ?? place);
+                  if (role === 'photographer') setPhotographer(place);
+                  if (role === 'subject') setSubjectPlace(place);
                 }}
                 onRidge={setRidge}
                 onRim={setSkyRim}
                 onOptics={setOptics}
+                onCompose={(draft) => {
+                  composeDraft.current = draft;
+                }}
+                composeSeed={composeSeed}
+                composeSeedToken={composeSeedToken}
               />
               <div className="field-tools">
                 <RoadTools center={center} address={addressHit} onChange={setRoad} />

@@ -51,7 +51,7 @@ export function MyPlaces({
       <header className="tab-head">
         <div>
           <h2 id="mine-title">내 자리 ({points.length})</h2>
-          <p className="tab-sub">저장된 촬영 지점 및 일출·일몰·천체 연동 일정 관리</p>
+          <p className="tab-sub">좌표와 함께 저장한 구도(작가·피사체·센서·초점)를 복원하고, AI가 의도·시간대·노하우를 안내합니다</p>
         </div>
         <div className="tab-head-tools mine-tools">
           <button className="field-btn good" type="button" onClick={onSaveCurrent}>
@@ -100,6 +100,14 @@ export function MyPlaces({
                   <p className="book-spec coords">
                     {point.lat.toFixed(5)}, {point.lng.toFixed(5)}
                   </p>
+                  {point.composition?.photographer || point.composition?.subject ? (
+                    <p className="book-lead tight" data-has-composition="yes">
+                      구도 저장됨
+                      {point.composition.frames?.length
+                        ? ` · ${[...point.composition.frames].sort((a, b) => a - b).join('/')}mm`
+                        : ''}
+                    </p>
+                  ) : null}
                   {point.note && <p className="book-lead tight">{point.note}</p>}
                   <div className="row-actions">
                     <button className="field-btn" type="button" onClick={() => onAnalyze(point)}>
@@ -135,7 +143,7 @@ export function MyPlaces({
               <p className="book-kicker">AI 촬영 일정 브리핑</p>
               <h3>샘플 · 좌표를 저장하면 여기에 뜹니다</h3>
               <p className="book-lead">
-                저장된 자리의 해·달·별·능선으로 일정을 만듭니다. AI 분석은 1포인트(100원)입니다.
+                저장된 자리·구도의 해·달·별·능선으로 일정을 만듭니다. AI 분석은 1포인트(100원)입니다.
               </p>
               <ul className="sample-rows">
                 <li>

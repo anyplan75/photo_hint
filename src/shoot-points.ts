@@ -1,6 +1,10 @@
+import { parseComposition, type ShootComposition } from './shoot-composition';
+
 const KEY = 'geuttae-shoot-points-v1';
 const PENDING_KEY = 'geuttae-shoot-points-pending-v1';
 const SEEDED_KEY = 'geuttae-shoot-points-seeded-v1';
+
+export type { ShootComposition } from './shoot-composition';
 
 export interface ShootPoint {
   id: string;
@@ -10,6 +14,8 @@ export interface ShootPoint {
   lng: number;
   savedAt: string;
   note?: string;
+  /** 저장 당시 작가·피사체 핀과 센서·초점 등 구도입니다. */
+  composition?: ShootComposition;
 }
 
 export function loadShootPoints(region: string): ShootPoint[] {
@@ -36,7 +42,7 @@ export function removeShootPoint(region: string, id: string): ShootPoint[] {
 
 /** 계정에서 받은 목록을 이 브라우저에 비춥니다. 새로 올릴 대기 목록에는 넣지 않습니다. */
 export function writeShootPointMirror(points: ShootPoint[]): void {
-  writeAll(points.filter(isShootPoint));
+  writeAll(points.map(normalizeShootPoint).filter((point): point is ShootPoint => point !== null));
 }
 
 export function isPlaceSeeded(): boolean {
@@ -85,7 +91,7 @@ function readAll(): ShootPoint[] {
     if (!raw) return [];
     const parsed = JSON.parse(raw) as unknown;
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter(isShootPoint);
+    return parsed.map(normalizeShootPoint).filter((point): point is ShootPoint => point !== null);
   } catch {
     return [];
   }
@@ -115,17 +121,33 @@ function storage(): Storage | null {
   }
 }
 
-function isShootPoint(value: unknown): value is ShootPoint {
-  if (!value || typeof value !== 'object') return false;
-  const point = value as Partial<ShootPoint>;
-  const noteOk = point.note === undefined || typeof point.note === 'string';
-  return (
-    typeof point.id === 'string' &&
-    typeof point.region === 'string' &&
-    typeof point.name === 'string' &&
-    typeof point.lat === 'number' &&
-    typeof point.lng === 'number' &&
-    typeof point.savedAt === 'string' &&
-    noteOk
-  );
+function normalizeShootPoint(value: unknown): ShootPoint | null {
+  if (!value || typeof value !== 'object') return null;
+  const raw = value as Partial<ShootPoint>;
+  if (
+    typeof raw.id !== 'string' ||
+    typeof raw.region !== 'string' ||
+    typeof raw.name !== 'string' ||
+    typeof raw.lat !== 'number' ||
+    typeof raw.lng !== 'number' ||
+    typeof raw.savedAt !== 'string'
+  ) {
+    return null;
+  }
+  if (raw.note !== undefined && typeof raw.note !== 'string') return null;
+  const point: ShootPoint = {
+    id: raw.id,
+    region: raw.region,
+    name: raw.name,
+    lat: raw.lat,
+    lng: raw.lng,
+    savedAt: raw.savedAt,
+  };
+  if (typeof raw.note === 'string' && raw.note) point.note = raw.note;
+  if (raw.composition !== undefined) {
+    const composition = parseComposition(raw.composition);
+    if (!composition) return null;
+    point.composition = composition;
+  }
+  return point;
 }

@@ -4,6 +4,7 @@ import {
   hasGeminiKey,
   type AiConnection,
 } from './ai-brief';
+import { describeCompositionIntent } from './shoot-composition';
 import { getDaySky, moonPhaseName, skyPosition } from './sky';
 import { showersOn } from './sky-scene';
 import { pointFromBearing } from './sightline';
@@ -78,9 +79,12 @@ export async function buildPlaceSchedule(
     return emptyResult(point, { state: 'missing', detail: GEMINI_UNCONNECTED }, ridge.note, null);
   }
   const facts = collectFacts(point.lat, point.lng, now, ridge);
+  const intentNote = describeCompositionIntent(point);
   if (!hasGeminiKey()) {
     // 미연결: 포인트 차감 없이 계산된 후보만 무료로 둡니다.
-    const fallback = facts.slice(0, 5).map((fact) => slotFromFact(fact, point.name, fact.note));
+    const fallback = facts.slice(0, 5).map((fact) =>
+      slotFromFact(fact, point.name, intentNote ? `${fact.note} · 구도: ${intentNote}` : fact.note),
+    );
     const result: PlaceScheduleResult = {
       pointId: point.id,
       placeName: point.name,
@@ -99,7 +103,9 @@ export async function buildPlaceSchedule(
   }
 
   if (options.aiAccess && !options.aiAccess.allow) {
-    const fallback = facts.slice(0, 5).map((fact) => slotFromFact(fact, point.name, fact.note));
+    const fallback = facts.slice(0, 5).map((fact) =>
+      slotFromFact(fact, point.name, intentNote ? `${fact.note} · 구도: ${intentNote}` : fact.note),
+    );
     const result: PlaceScheduleResult = {
       pointId: point.id,
       placeName: point.name,
@@ -117,11 +123,15 @@ export async function buildPlaceSchedule(
     return result;
   }
 
+  const intent = describeCompositionIntent(point);
   const script = [
     `자리 이름: ${point.name}`,
     `좌표: ${point.lat.toFixed(5)}, ${point.lng.toFixed(5)} (Asia/Seoul)`,
     ridge.note ? `능선: ${ridge.note}` : '능선: 맵박스 지형을 읽지 못했거나 막힘이 확인되지 않음. 능선을 지어 내지 말 것.',
-    '아래 후보만 골라 3~5개 일정 JSON을 만들어라. picks 배열. 각 항목은 factId(아래 id만), title(짧은 한국어), why(해·달·별·능선 근거만).',
+    intent
+      ? `저장된 구도 의도: ${intent} 이 의도에 맞는 시간대(빛 방향·고도·화각)와 짧은 촬영 노하우를 why에 적어라.`
+      : '저장된 구도 없음. 좌표·해·달·능선만으로 고른다.',
+    '아래 후보만 골라 3~5개 일정 JSON을 만들어라. picks 배열. 각 항목은 factId(아래 id만), title(짧은 한국어), why(해·달·별·능선 + 구도 의도·촬영 노하우).',
     '새 장소 이름·가짜 날짜·목록에 없는 factId는 넣지 마라.',
     ...facts.map(
       (fact) =>
@@ -130,7 +140,7 @@ export async function buildPlaceSchedule(
   ].join('\n');
 
   const asked = await askGeminiJson(
-    '너는 사진 촬영 일정 도우미다. 사용자가 준 후보 id만 고른다. 새 장소와 가짜 시각은 만들지 않는다. JSON만 쓴다.',
+    '너는 사진 촬영 일정 도우미다. 사용자가 저장한 구도 의도를 읽고, 준 후보 id만 골라 시간대와 촬영 노하우를 안내한다. 새 장소와 가짜 시각은 만들지 않는다. JSON만 쓴다.',
     script,
     {
       type: 'OBJECT',

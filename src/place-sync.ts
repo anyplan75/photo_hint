@@ -1,4 +1,5 @@
 import { collection, deleteDoc, doc, getDocs, onSnapshot, setDoc, Timestamp, type Firestore } from 'firebase/firestore';
+import { parseComposition } from './shoot-composition';
 import {
   clearPendingPlaceIds,
   isPlaceSeeded,
@@ -17,8 +18,8 @@ function pointCollection(db: Firestore, uid: string) {
   return collection(db, COLLECTION, uid, POINTS);
 }
 
-function toDocument(point: ShootPoint): Record<string, string | number | Timestamp> {
-  const document: Record<string, string | number | Timestamp> = {
+function toDocument(point: ShootPoint): Record<string, unknown> {
+  const document: Record<string, unknown> = {
     id: point.id,
     region: point.region,
     name: point.name,
@@ -27,6 +28,7 @@ function toDocument(point: ShootPoint): Record<string, string | number | Timesta
     savedAt: Timestamp.fromDate(new Date(point.savedAt)),
   };
   if (point.note) document.note = point.note;
+  if (point.composition) document.composition = point.composition;
   return document;
 }
 
@@ -44,6 +46,10 @@ function fromDocument(value: unknown): ShootPoint | null {
     savedAt,
   };
   if (typeof data.note === 'string' && data.note) point.note = data.note;
+  if (data.composition !== undefined) {
+    const composition = parseComposition(data.composition);
+    if (composition) point.composition = composition;
+  }
   if (!point.id || !point.region || !point.name || Number.isNaN(point.lat) || Number.isNaN(point.lng)) return null;
   return point;
 }

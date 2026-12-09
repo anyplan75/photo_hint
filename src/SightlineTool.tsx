@@ -1,6 +1,7 @@
 import { Body, Illumination } from 'astronomy-engine';
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
+import type { ShootComposition, SightComposeDraft } from './shoot-composition';
 import {
   CAMERA_SENSORS,
   FRAME_FOCALS,
@@ -49,6 +50,9 @@ export function SightlineTool({
   onRidge,
   onRim,
   onOptics,
+  onCompose,
+  composeSeed = null,
+  composeSeedToken = 0,
   phone = false,
   running = false,
   onRun,
@@ -59,11 +63,16 @@ export function SightlineTool({
   choices: SightChoice[];
   onPhotographer: (place: SightPlace) => void;
   onSubject: (place: SightPlace) => void;
-  /** 아직 없는 핀만 지도 가운데에 둡니다. 있는 핀은 그대로 둡니다. */
+  /** 지도 한가운데에 해당 역할 핀을 둡니다. 이미 있어도 가운데로 다시 둡니다. */
   onDrop: (role: 'photographer' | 'subject') => void;
   onRidge: (place: SightPlace | null) => void;
   onRim?: (rim: SkyRim | null) => void;
   onOptics?: (optics: SightOptics) => void;
+  /** 저장용 구도 조작 값입니다. */
+  onCompose?: (draft: SightComposeDraft) => void;
+  /** 저장된 구도를 인스펙터에 되돌릴 때 씁니다. */
+  composeSeed?: ShootComposition | null;
+  composeSeedToken?: number;
   /** 아이폰에서는 긴 안내를 접고, 실행 뒤에만 프레임을 결과 화면으로 옮깁니다. */
   phone?: boolean;
   running?: boolean;
@@ -97,6 +106,20 @@ export function SightlineTool({
   onRimRef.current = onRim;
   const onOpticsRef = useRef(onOptics);
   onOpticsRef.current = onOptics;
+  const onComposeRef = useRef(onCompose);
+  onComposeRef.current = onCompose;
+
+  useEffect(() => {
+    if (!composeSeed || !composeSeedToken) return;
+    if (composeSeed.subjectKind) setKind(composeSeed.subjectKind);
+    if (composeSeed.subjectHeightM) setHeightText(String(composeSeed.subjectHeightM));
+    if (composeSeed.subjectWidthM) setWidthText(String(composeSeed.subjectWidthM));
+    if (composeSeed.cameraHeightM) setCameraText(String(composeSeed.cameraHeightM));
+    if (composeSeed.frames && composeSeed.frames.length > 0) setFrames([...composeSeed.frames]);
+    if (composeSeed.sensorId) setSensorId(composeSeed.sensorId);
+    if (composeSeed.dateStr) setDateStr(composeSeed.dateStr);
+    if (typeof composeSeed.minutes === 'number') setMinutes(composeSeed.minutes);
+  }, [composeSeed, composeSeedToken]);
 
   const heightM = positive(heightText, 1.7);
   const widthM = positive(widthText, 1);
@@ -315,6 +338,18 @@ export function SightlineTool({
       skyline,
     });
   }, [opticsKey]);
+  useEffect(() => {
+    onComposeRef.current?.({
+      sensorId,
+      frames: [...frames],
+      subjectKind: kind,
+      subjectHeightM: heightM,
+      subjectWidthM: widthM,
+      cameraHeightM: cameraM,
+      dateStr: safeDate,
+      minutes,
+    });
+  }, [sensorId, frames, kind, heightM, widthM, cameraM, safeDate, minutes]);
   const sunPhrase = scene && profile ? framePhrase(azimuthOffset(profile.bearing, scene.sun.azimuth), scene.sun.altitude, sightAlt, hFov, vFov) : '';
   const moonPhrase = scene && profile ? framePhrase(azimuthOffset(profile.bearing, scene.moon.azimuth), scene.moon.altitude, sightAlt, hFov, vFov) : '';
   const active = scene?.icons.filter((icon) => icon.active && icon.kind !== 'sun' && icon.kind !== 'moon' && icon.kind !== 'star').map((icon) => icon.name) ?? [];
