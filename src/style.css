@@ -2055,7 +2055,14 @@ a.mapboxgl-ctrl-logo,
     max-width: none;
     min-width: 0;
   }
-  .sight-pin-bar { display: none; }
+  /* 작가·피사체 핀 버튼은 숨기지 않습니다. 밀도만 줄입니다. */
+  .sight-pin-bar {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+  }
+  .sight-pin-bar select { display: none; }
+  .sight-pin-bar .field-btn { min-height: 28px; font-size: 0.7rem; }
   .sight-kind-toggle { display: none; }
   .quiet-note { display: none; }
   .sight-frame-box { min-height: 180px; }

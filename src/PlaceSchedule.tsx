@@ -16,6 +16,7 @@ import {
   loadSchedule,
   type PlaceScheduleResult,
 } from './place-schedule';
+import { describeCompositionIntent } from './shoot-composition';
 import type { ShootPoint } from './shoot-points';
 
 /** 내 자리 저장·갱신 뒤 촬영 일정과 캘린더 추가 버튼을 보여 줍니다. */
@@ -33,6 +34,7 @@ export function PlaceSchedule({
   const [schedule, setSchedule] = useState<PlaceScheduleResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [calendarNote, setCalendarNote] = useState<string | null>(null);
+  const intent = point ? describeCompositionIntent(point) : null;
   const points = useAiPoints(uid);
 
   useEffect(() => {
@@ -134,6 +136,11 @@ export function PlaceSchedule({
     <section className="book-card place-schedule" data-place-schedule={point.id} aria-labelledby="place-schedule-title">
       <p className="book-kicker">AI 촬영 일정 브리핑</p>
       <h3 id="place-schedule-title">{point.name}</h3>
+      {intent && (
+        <p className="book-lead" data-composition-intent>
+          구도 의도 · {intent}
+        </p>
+      )}
       <p className="book-spec" data-points-price>
         <span>분석 요금</span>
         {PRICE_LABEL}

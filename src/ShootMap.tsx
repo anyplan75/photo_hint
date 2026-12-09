@@ -77,6 +77,7 @@ export function ShootMap({
   selectRequest = null,
   external = null,
   onPointSaved,
+  compositionForSave,
   road = null,
   sight = null,
   bindCenter,
@@ -118,6 +119,8 @@ export function ShootMap({
   } | null;
   /** 이름을 붙여 저장한 직후입니다. 촬영 일정을 만들 때 씁니다. */
   onPointSaved?: (point: ShootPoint) => void;
+  /** 지도에서 이름 붙여 저장할 때 붙일 구도입니다. */
+  compositionForSave?: () => ShootPoint['composition'] | undefined;
   /** 주소 위치, 길에 붙인 점, 두 지점 사이 길입니다. 지도 위 조작 칸은 아닙니다. */
   road?: RoadOverlay | null;
   /** 작가·대상·능선입니다. 조작 칸은 지도 밖에 둡니다. */
@@ -163,6 +166,8 @@ export function ShootMap({
   bindCenterRef.current = bindCenter;
   const onMoveSightRef = useRef(onMoveSight);
   onMoveSightRef.current = onMoveSight;
+  const compositionForSaveRef = useRef(compositionForSave);
+  compositionForSaveRef.current = compositionForSave;
   const onAddressRef = useRef(onAddress);
   onAddressRef.current = onAddress;
   const rimRef = useRef(rim);
@@ -173,6 +178,10 @@ export function ShootMap({
   focalsRef.current = focals;
   const rayMarkersRef = useRef<mapboxgl.Marker[]>([]);
   const sightMarkersRef = useRef<mapboxgl.Marker[]>([]);
+  const authorMarkerRef = useRef<mapboxgl.Marker | null>(null);
+  const subjectMarkerRef = useRef<mapboxgl.Marker | null>(null);
+  const ridgeMarkerRef = useRef<mapboxgl.Marker | null>(null);
+  const measureMarkerRef = useRef<mapboxgl.Marker | null>(null);
   const skipSightFit = useRef(false);
   const [draft, setDraft] = useState<{ lat: number; lng: number; x: number; y: number } | null>(null);
   const [name, setName] = useState('');
@@ -324,6 +333,10 @@ export function ShootMap({
       markersRef.current = [];
       sightMarkersRef.current.forEach((marker) => marker.remove());
       sightMarkersRef.current = [];
+      authorMarkerRef.current = null;
+      subjectMarkerRef.current = null;
+      ridgeMarkerRef.current = null;
+      measureMarkerRef.current = null;
       map.getCanvas().removeEventListener('contextmenu', blockMenu);
       bindCenterRef.current?.(null);
       map.remove();
@@ -462,31 +475,42 @@ export function ShootMap({
     if (!map || !token) return;
     const drawSight = () => {
       const overlay = sightRef.current;
-      sightMarkersRef.current.forEach((marker) => marker.remove());
-      sightMarkersRef.current = [];
       if (!overlay) {
+        authorMarkerRef.current?.remove();
+        authorMarkerRef.current = null;
+        subjectMarkerRef.current?.remove();
+        subjectMarkerRef.current = null;
+        ridgeMarkerRef.current?.remove();
+        ridgeMarkerRef.current = null;
+        measureMarkerRef.current?.remove();
+        measureMarkerRef.current = null;
+        sightMarkersRef.current = [];
         setLine(map, SIGHT_SOURCE, SIGHT_LAYER, null, true);
         return;
       }
-      if (overlay.photographer) {
-        sightMarkersRef.current.push(
-          sightMarker(map, overlay.photographer.lat, overlay.photographer.lng, 'author', '작가', (lat, lng) => {
-            skipSightFit.current = true;
-            onMoveSightRef.current?.('photographer', lat, lng);
-          }),
-        );
-      }
-      if (overlay.subject) {
-        sightMarkersRef.current.push(
-          sightMarker(map, overlay.subject.lat, overlay.subject.lng, 'subject', '피사체', (lat, lng) => {
-            skipSightFit.current = true;
-            onMoveSightRef.current?.('subject', lat, lng);
-          }),
-        );
-      }
-      if (overlay.ridge) {
-        sightMarkersRef.current.push(sightMarker(map, overlay.ridge.lat, overlay.ridge.lng, 'ridge', '능선'));
-      }
+      authorMarkerRef.current = upsertSightMarker(
+        map,
+        authorMarkerRef.current,
+        overlay.photographer,
+        'author',
+        '작가',
+        (lat, lng) => {
+          skipSightFit.current = true;
+          onMoveSightRef.current?.('photographer', lat, lng);
+        },
+      );
+      subjectMarkerRef.current = upsertSightMarker(
+        map,
+        subjectMarkerRef.current,
+        overlay.subject,
+        'subject',
+        '피사체',
+        (lat, lng) => {
+          skipSightFit.current = true;
+          onMoveSightRef.current?.('subject', lat, lng);
+        },
+      );
+      ridgeMarkerRef.current = upsertSightMarker(map, ridgeMarkerRef.current, overlay.ridge, 'ridge', '능선');
       const line =
         overlay.photographer && overlay.subject
           ? ([[overlay.photographer.lng, overlay.photographer.lat], [overlay.subject.lng, overlay.subject.lat]] as [number, number][])
@@ -498,12 +522,24 @@ export function ShootMap({
         const meters = distanceMeters(overlay.photographer.lat, overlay.photographer.lng, overlay.subject.lat, overlay.subject.lng);
         const bearing = bearingDegrees(overlay.photographer.lat, overlay.photographer.lng, overlay.subject.lat, overlay.subject.lng);
         const distanceLabel = meters < 950 ? `${Math.round(meters)}m` : `${(meters / 1000).toFixed(2)}km`;
-        sightMarkersRef.current.push(
-          rayTag(map, midLat, midLng, `거리 ${distanceLabel} · 방위 ${bearing.toFixed(0)}°`, '#F1F5F9', {
+        const label = `거리 ${distanceLabel} · 방위 ${bearing.toFixed(0)}°`;
+        if (measureMarkerRef.current) {
+          measureMarkerRef.current.setLngLat([midLng, midLat]);
+          const el = measureMarkerRef.current.getElement();
+          el.textContent = label;
+          el.title = label;
+        } else {
+          measureMarkerRef.current = rayTag(map, midLat, midLng, label, '#F1F5F9', {
             sightMeasure: 'true',
-          }),
-        );
+          });
+        }
+      } else {
+        measureMarkerRef.current?.remove();
+        measureMarkerRef.current = null;
       }
+      sightMarkersRef.current = [authorMarkerRef.current, subjectMarkerRef.current, ridgeMarkerRef.current, measureMarkerRef.current].filter(
+        (marker): marker is mapboxgl.Marker => marker !== null,
+      );
       const pairKey = line ? `${line[0].join(',')}|${line[1].join(',')}` : '';
       if (line && sightFitRef.current !== pairKey) {
         sightFitRef.current = pairKey;
@@ -609,6 +645,7 @@ export function ShootMap({
     event.preventDefault();
     const trimmed = name.trim();
     if (!draft || !trimmed) return;
+    const composition = compositionForSaveRef.current?.();
     const point: ShootPoint = {
       id: crypto.randomUUID(),
       region,
@@ -616,6 +653,7 @@ export function ShootMap({
       lat: draft.lat,
       lng: draft.lng,
       savedAt: new Date().toISOString(),
+      ...(composition ? { composition } : {}),
     };
     try {
       await addPoint(point);
@@ -1031,12 +1069,38 @@ function sightMarker(
   element.addEventListener('click', (event) => event.stopPropagation());
   const marker = new mapboxgl.Marker({ element, anchor: 'center', draggable: Boolean(onDragEnd) }).setLngLat([lng, lat]).addTo(map);
   if (onDragEnd) {
+    marker.on('dragstart', () => {
+      (marker as MarkerWithDrag).geuttaeDragging = true;
+    });
     marker.on('dragend', () => {
+      (marker as MarkerWithDrag).geuttaeDragging = false;
       const next = marker.getLngLat();
       onDragEnd(next.lat, next.lng);
     });
   }
   return marker;
+}
+
+type MarkerWithDrag = mapboxgl.Marker & { geuttaeDragging?: boolean };
+
+/** 끌기 중인 핀은 다시 만들지 않고 좌표만 맞춥니다. */
+function upsertSightMarker(
+  map: mapboxgl.Map,
+  current: mapboxgl.Marker | null,
+  place: { lat: number; lng: number } | null | undefined,
+  role: 'author' | 'subject' | 'ridge',
+  label: string,
+  onDragEnd?: (lat: number, lng: number) => void,
+): mapboxgl.Marker | null {
+  if (!place) {
+    current?.remove();
+    return null;
+  }
+  if (current) {
+    if (!(current as MarkerWithDrag).geuttaeDragging) current.setLngLat([place.lng, place.lat]);
+    return current;
+  }
+  return sightMarker(map, place.lat, place.lng, role, label, onDragEnd);
 }
 
 function setLine(
