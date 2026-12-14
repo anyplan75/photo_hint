@@ -474,6 +474,29 @@ button, input { font: inherit; }
   border-color: var(--gold-ink);
 }
 .map-pin.mine { background: var(--moon); border-color: #0B1220; border-radius: 3px; }
+.map-pin.here {
+  width: 16px;
+  height: 16px;
+  background: #38BDF8;
+  border-color: #F8FAFC;
+  box-shadow: 0 0 0 2px rgba(14, 165, 233, 0.35);
+  cursor: default;
+  z-index: 2;
+}
+.map-pin-here-pulse {
+  position: absolute;
+  inset: -8px;
+  border-radius: 50%;
+  border: 2px solid rgba(56, 189, 248, 0.55);
+  animation: map-here-pulse 1.8s ease-out infinite;
+  pointer-events: none;
+}
+@keyframes map-here-pulse {
+  0% { transform: scale(0.55); opacity: 0.85; }
+  100% { transform: scale(1.35); opacity: 0; }
+}
+.map-legend-float .map-pin.here { width: 12px; height: 12px; box-shadow: none; }
+.map-legend-float .map-pin-here-pulse { display: none; }
 .map-pin.draft { background: var(--ink); border-color: var(--gold); }
 .map-pin.address { background: var(--gold); border-color: var(--gold-ink); }
 .map-pin.raw { width: 18px; height: 18px; background: transparent; border: 2px dashed var(--subject); }

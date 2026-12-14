@@ -59,6 +59,7 @@ const MAX_FOV_CONES = 1;
 export function ShootMap({
   region,
   center,
+  myLocation = null,
   spots,
   activeOsm,
   onSelect,
@@ -91,6 +92,8 @@ export function ShootMap({
 }: {
   region: string;
   center: { lat: number; lng: number } | null;
+  /** GPS 현재 위치. 있으면 지도에 내 위치 마커를 그립니다. */
+  myLocation?: { lat: number; lng: number } | null;
   spots: RankedSpot[];
   activeOsm: string;
   onSelect: (osm: string) => void;
@@ -372,6 +375,13 @@ export function ShootMap({
       markersRef.current.forEach((marker) => marker.remove());
       markersRef.current = [];
       const bounds = new mapboxgl.LngLatBounds();
+      if (myLocation) {
+        markersRef.current.push(hereMarker(map, myLocation.lat, myLocation.lng));
+        const anchor = center ?? (spots[0] ? { lat: spots[0].lat, lng: spots[0].lng } : null);
+        const nearAnchor =
+          !anchor || distanceMeters(myLocation.lat, myLocation.lng, anchor.lat, anchor.lng) < 45000;
+        if (nearAnchor) bounds.extend([myLocation.lng, myLocation.lat]);
+      }
       for (const spot of spots) {
         bounds.extend([spot.lng, spot.lat]);
         const picked = selected?.kind === 'spot' && selected.osm === spot.osm;
@@ -406,13 +416,21 @@ export function ShootMap({
       if (draft) {
         markersRef.current.push(draftMarker(map, draft.lat, draft.lng));
       }
-      const fitKey = `${region}:${spots.map((spot) => spot.osm).join(',')}:${points.map((point) => point.id).join(',')}`;
+      const hereKey = myLocation ? `${myLocation.lat.toFixed(5)},${myLocation.lng.toFixed(5)}` : '';
+      const fitKey = `${region}:${hereKey}:${spots.map((spot) => spot.osm).join(',')}:${points.map((point) => point.id).join(',')}`;
       if (!roadHold.current && fitted.current !== fitKey) {
         fitted.current = fitKey;
         const tilted = viewRef.current === '3d';
         const camera = tilted ? { pitch: 60, bearing: -17 } : { pitch: 0, bearing: 0 };
-        if (!bounds.isEmpty()) map.fitBounds(bounds, { padding: 48, maxZoom: 11, duration: 0, ...camera });
-        else if (center) map.jumpTo({ center: [center.lng, center.lat], zoom: 9, ...camera });
+        if (!bounds.isEmpty()) {
+          const onlyHere = Boolean(myLocation) && spots.length === 0 && points.length === 0;
+          map.fitBounds(bounds, {
+            padding: 48,
+            maxZoom: onlyHere ? 13 : 11,
+            duration: 0,
+            ...camera,
+          });
+        } else if (center) map.jumpTo({ center: [center.lng, center.lat], zoom: 9, ...camera });
       }
     };
     if (map.isStyleLoaded()) draw();
@@ -420,7 +438,7 @@ export function ShootMap({
     return () => {
       map.off('load', draw);
     };
-  }, [token, region, center, spots, activeOsm, points, draft, selected]);
+  }, [token, region, center, myLocation, spots, activeOsm, points, draft, selected]);
 
   const roadKey = road
     ? `${road.frame}|${road.address?.lng ?? ''},${road.address?.lat ?? ''}|${road.raw?.lng ?? ''},${road.raw?.lat ?? ''}|${road.snapped?.lng ?? ''},${road.snapped?.lat ?? ''}|${road.route?.length ?? 0}`
@@ -785,6 +803,9 @@ export function ShootMap({
             </div>
             <p className="map-legend map-legend-float" aria-label="지도 점 범례">
               <span>
+                <span className="map-pin here" aria-hidden="true" /> 내 위치
+              </span>
+              <span>
                 <span className="map-pin weekly" aria-hidden="true" /> 이번 주 선정
               </span>
               <span>
@@ -1078,6 +1099,19 @@ function syncNote(mode: 'local' | 'syncing' | 'synced' | 'error'): string {
   if (mode === 'syncing') return '계정에 저장된 촬영 지점을 맞추는 중입니다.';
   if (mode === 'error') return '계정과 맞추지 못했습니다. 로그인하지 않은 복사본은 계정을 덮어쓰지 않습니다.';
   return '로그인하지 않으면 이 브라우저에만 남습니다. 이렇게 남긴 복사본은 계정을 덮어쓰지 않습니다.';
+}
+
+function hereMarker(map: mapboxgl.Map, lat: number, lng: number): mapboxgl.Marker {
+  const element = document.createElement('div');
+  element.className = 'map-pin here';
+  element.dataset.pinRole = 'here';
+  element.title = '내 위치';
+  element.setAttribute('aria-label', '내 위치');
+  const pulse = document.createElement('span');
+  pulse.className = 'map-pin-here-pulse';
+  pulse.setAttribute('aria-hidden', 'true');
+  element.appendChild(pulse);
+  return new mapboxgl.Marker({ element, anchor: 'center' }).setLngLat([lng, lat]).addTo(map);
 }
 
 function placeMarker(map: mapboxgl.Map, spot: RankedSpot, weekly: boolean, picked: boolean, onPick: () => void): mapboxgl.Marker {
