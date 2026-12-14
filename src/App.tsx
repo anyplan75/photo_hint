@@ -23,6 +23,7 @@ import {
   type SceneChoice,
   type Spot,
 } from './region-places';
+import { distanceMeters } from './geo';
 import { searchPlaces, type SearchHit } from './search';
 import { useSession } from './session';
 import { SettingsScreen } from './SettingsScreen';
@@ -81,6 +82,8 @@ export function App() {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('지도를 준비하고 있습니다.');
   const [fly, setFly] = useState<{ lat: number; lng: number; token: number } | null>(null);
+  /** GPS로 받은 현재 위치. 검색·저장 지역과 별도로 지도에 항상 표시합니다. */
+  const [myLocation, setMyLocation] = useState<{ lat: number; lng: number } | null>(null);
   const [guideOpen, setGuideOpen] = useState(false);
   const [mapView, setMapView] = useState<SelectionView | null>(null);
   const [selectRequest, setSelectRequest] = useState<{ kind: 'spot'; osm: string } | { kind: 'point'; id: string } | null>(null);
@@ -111,19 +114,22 @@ export function App() {
     [sync.points, regionName],
   );
 
-  const ranked = useMemo(
-    () =>
-      rankPlaces({
-        spots,
-        points: regionPoints,
-        scene,
-        center,
-        radiusKm: prefs.radiusKm,
-        windowKind,
-        now,
-      }),
-    [spots, regionPoints, scene, center, prefs.radiusKm, windowKind, now],
-  );
+  const ranked = useMemo(() => {
+    const base = {
+      spots,
+      points: regionPoints,
+      scene,
+      center,
+      windowKind,
+      now,
+    };
+    const tight = rankPlaces({ ...base, radiusKm: prefs.radiusKm });
+    /** 제주 카탈로그처럼 반경 안에 자리가 0곳이면, 지역 전체 핀이 보이도록 넓혀 다시 셉니다. */
+    if (spots.length > 0 && tight.every((place) => !place.spot)) {
+      return rankPlaces({ ...base, radiusKm: Math.max(prefs.radiusKm, 80) });
+    }
+    return tight;
+  }, [spots, regionPoints, scene, center, prefs.radiusKm, windowKind, now]);
   const rankedSpots = ranked.flatMap((place) => (place.spot ? [place.spot] : []));
   const sightChoices = useMemo<SightChoice[]>(
     () => [
@@ -152,13 +158,42 @@ export function App() {
     const [south, west, north, east] = boxAround(lat, lng, radiusRef.current);
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), 12000);
+    const nearFallback = (): Spot[] | null => {
+      const candidates =
+        spotsForRegion(title) ??
+        (savedRegion.current?.name ? spotsForRegion(savedRegion.current.name) : null) ??
+        (inJejuBox(lat, lng) ? JEJU_SPOTS : null);
+      if (!candidates) return null;
+      const limit = (radiusRef.current + 0.3) * 1000;
+      const near = candidates.filter((spot) => distanceMeters(lat, lng, spot.lat, spot.lng) <= limit);
+      return near.length > 0 ? candidates : null;
+    };
     try {
       const found = await loadSpotsAround(south, west, north, east, controller.signal);
       if (ticket !== generation.current) return;
-      setSpots(found);
+      if (found.length > 0) {
+        setSpots(found);
+        setBusy(false);
+        return;
+      }
+      const fallback = nearFallback();
+      if (fallback) {
+        setSpots(fallback);
+        setBusy(false);
+        setStatus('이 반경 공개 자리가 없어 저장·기본 지역 추천을 보여 줍니다.');
+        return;
+      }
+      setSpots([]);
       setBusy(false);
     } catch {
       if (ticket !== generation.current) return;
+      const fallback = nearFallback();
+      if (fallback) {
+        setSpots(fallback);
+        setBusy(false);
+        setStatus('이 지역 공개 자료를 못 가져와 저장·기본 지역 추천을 보여 줍니다.');
+        return;
+      }
       setSpots([]);
       setBusy(false);
       setStatus('이 지역의 장소 자료를 가져오지 못했습니다. 인터넷을 확인한 뒤 다시 분석하세요.');
@@ -169,7 +204,18 @@ export function App() {
 
   useEffect(() => {
     const saved = savedRegion.current;
+    const prefsNow = loadFieldPrefs();
+    /** GPS 응답 전에도 저장·기본 지역 추천 핀이 바로 보이게 먼저 불러 둡니다. */
+    if (saved?.lat != null && saved.lng != null) {
+      void refresh(saved.lat, saved.lng, saved.name);
+    } else if (inJejuBox(center.lat, center.lng) || isJeju(regionTitle)) {
+      void refresh(center.lat, center.lng, isJeju(regionTitle) ? regionTitle : '제주');
+    } else {
+      void refresh(center.lat, center.lng, regionTitle || '내 주변');
+    }
+
     function useSavedRegion(reason: string) {
+      setMyLocation(null);
       if (saved?.lat != null && saved.lng != null) {
         setUseMyLocation(false);
         setLocationText(reason);
@@ -178,8 +224,12 @@ export function App() {
         void refresh(saved.lat, saved.lng, saved.name);
         return;
       }
-      setLocationText('위치를 가져오지 못했습니다. 지역을 검색하세요.');
-      setStatus('지역을 검색한 뒤 이 지역 분석을 누르세요.');
+      setUseMyLocation(false);
+      setLocationText(reason);
+      setStatus('위치 권한이 없어 기본 지역 추천을 보여 줍니다. 지역을 검색해도 됩니다.');
+      setRegionTitle('제주');
+      setCenter(START);
+      void refresh(START.lat, START.lng, '제주');
     }
     if (!navigator.geolocation) {
       useSavedRegion('이 브라우저에서 내 위치를 쓸 수 없어 저장한 지역을 사용 중');
@@ -189,16 +239,24 @@ export function App() {
       (position) => {
         const lat = position.coords.latitude;
         const lng = position.coords.longitude;
-        setUseMyLocation(true);
-        setLocationText('현재 위치를 사용 중');
-        setCenter({ lat, lng });
-        setRegionTitle('내 주변');
-        setFly({ lat, lng, token: 1 });
-        void refresh(lat, lng, '내 주변');
+        setMyLocation({ lat, lng });
+        const followMe = prefsNow.useMyLocation || saved?.lat == null;
+        if (followMe) {
+          setUseMyLocation(true);
+          setLocationText('현재 위치를 사용 중');
+          setCenter({ lat, lng });
+          setRegionTitle('내 주변');
+          setFly({ lat, lng, token: 1 });
+          void refresh(lat, lng, '내 주변');
+          return;
+        }
+        setLocationText('저장한 지역을 사용 중 · 내 위치 표시');
       },
       () => useSavedRegion('위치 권한이 없어 저장한 지역을 사용 중'),
       { enableHighAccuracy: false, timeout: 8000, maximumAge: 120000 },
     );
+    // 첫 진입 한 번만: 지역 핀을 먼저 올리고 GPS로 내 위치를 맞춥니다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refresh]);
 
   useEffect(() => {
@@ -266,13 +324,17 @@ export function App() {
       (position) => {
         const lat = position.coords.latitude;
         const lng = position.coords.longitude;
+        setMyLocation({ lat, lng });
         setLocationText('현재 위치를 사용 중');
         setCenter({ lat, lng });
         setRegionTitle('내 주변');
         setFly({ lat, lng, token: Date.now() });
         void refresh(lat, lng, '내 주변');
       },
-      () => setStatus('아직 내 위치가 없습니다. 위치 권한을 허용하세요.'),
+      () => {
+        setMyLocation(null);
+        setStatus('아직 내 위치가 없습니다. 위치 권한을 허용하세요.');
+      },
       { enableHighAccuracy: false, timeout: 8000 },
     );
   }
@@ -580,6 +642,7 @@ export function App() {
                 bare
                 region={regionName}
                 center={center}
+                myLocation={myLocation}
                 spots={rankedSpots}
                 activeOsm={weeklyOsm}
                 onSelect={(osm) => {
