@@ -380,13 +380,91 @@ button, input { font: inherit; }
 }
 .account-panel .ghost.slim { margin-top: 12px; }
 .map-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 8px 0 0; font-size: 0.86rem; }
-.map-pin {
+.map-legend-float {
+  position: absolute;
+  z-index: 4;
+  left: 10px;
+  bottom: 10px;
+  margin: 0;
+  max-width: min(420px, calc(100% - 24px));
+  gap: 6px 10px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: rgba(13, 15, 18, 0.88);
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  pointer-events: none;
+}
+.map-legend-float > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+.map-legend-float .map-pin {
+  width: 12px;
+  height: 12px;
+  flex: 0 0 auto;
+}
+.map-legend-float .map-pin.weekly { width: 14px; height: 14px; }
+.map-legend-float .map-pin.author,
+.map-legend-float .map-pin.subject {
   width: 16px;
   height: 16px;
+  font-size: 9px;
+  line-height: 12px;
+}
+.map-pick {
+  position: absolute;
+  z-index: 5;
+  left: 10px;
+  right: 10px;
+  bottom: 52px;
+  max-width: 360px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: rgba(20, 23, 29, 0.96);
+  color: var(--ink);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+.map-pick-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.map-pick-role {
+  margin: 0;
+  color: var(--gold);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+.map-pick h3 {
+  margin: 2px 0 0;
+  font-size: 1rem;
+  letter-spacing: -0.02em;
+}
+.map-pick-meta,
+.map-pick-coords {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 0.78rem;
+  line-height: 1.4;
+  word-break: keep-all;
+}
+.map-pick-coords { font-variant-numeric: tabular-nums; }
+.map-pin {
+  position: relative;
+  width: 18px;
+  height: 18px;
   padding: 0;
-  border: 2px solid var(--ink);
+  border: 2px solid #E2E8F0;
   border-radius: 50%;
-  background: #1A1F27;
+  background: #334155;
+  box-shadow: 0 0 0 1px rgba(13, 15, 18, 0.7);
   cursor: pointer;
 }
 .map-pin.weekly {
@@ -395,12 +473,31 @@ button, input { font: inherit; }
   background: var(--gold);
   border-color: var(--gold-ink);
 }
-.map-pin.mine { background: var(--moon); border-radius: 3px; }
+.map-pin.mine { background: var(--moon); border-color: #0B1220; border-radius: 3px; }
 .map-pin.draft { background: var(--ink); border-color: var(--gold); }
 .map-pin.address { background: var(--gold); border-color: var(--gold-ink); }
 .map-pin.raw { width: 18px; height: 18px; background: transparent; border: 2px dashed var(--subject); }
 .map-pin.snapped { background: var(--moon); border-color: var(--bg); }
 .map-pin.picked { outline: 2px solid var(--gold); outline-offset: 2px; }
+.map-pin-label {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 6px);
+  transform: translateX(-50%);
+  max-width: 140px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(13, 15, 18, 0.92);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
 .map-info {
   position: absolute;
   z-index: 3;
@@ -1445,6 +1542,16 @@ a.mapboxgl-ctrl-logo,
 .sight-pin-bar .field-btn {
   min-height: 32px;
   font-size: 0.74rem;
+}
+.sight-pin-bar .field-btn[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--gold) 14%, transparent);
+  color: var(--gold);
+  border: 1px solid var(--gold);
+}
+.sight-pin-bar .field-btn[data-place='subject'][aria-pressed='true'] {
+  background: color-mix(in srgb, var(--subject) 16%, transparent);
+  color: var(--subject);
+  border-color: var(--subject);
 }
 .sight-pin-bar select {
   min-height: 32px;
