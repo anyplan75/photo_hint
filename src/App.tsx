@@ -26,7 +26,7 @@ import {
 import { searchPlaces, type SearchHit } from './search';
 import { useSession } from './session';
 import { SettingsScreen } from './SettingsScreen';
-import { ShootMap, type SelectionView } from './ShootMap';
+import { ShootMap, type PinSelection, type SelectionView } from './ShootMap';
 import { SightlineTool, type SightChoice } from './SightlineTool';
 import type { SightOptics, SightPlace, SkyRim } from './sightline';
 import type { ShootComposition, SightComposeDraft } from './shoot-composition';
@@ -586,6 +586,10 @@ export function App() {
                   setSelectRequest({ kind: 'spot', osm });
                   setGuideOpen(true);
                 }}
+                onPick={(selection: PinSelection | null) => {
+                  setSelectRequest(selection);
+                  setGuideOpen(Boolean(selection));
+                }}
                 scene={scene}
                 basis={pick.basis}
                 windowKind={windowKind}
@@ -638,7 +642,9 @@ export function App() {
                   const live = readMapCenter.current?.();
                   const here = live ?? center;
                   const label = regionTitle && regionTitle !== '선택한 지역' ? regionTitle : null;
-                  const place = { lat: here.lat, lng: here.lng, name: label };
+                  // 같은 칸에 겹치면 끌기 어렵습니다. 피사체는 살짝 북쪽으로 둡니다.
+                  const nudge = role === 'subject' ? 0.0018 : 0;
+                  const place = { lat: here.lat + nudge, lng: here.lng, name: label };
                   if (role === 'photographer') setPhotographer(place);
                   if (role === 'subject') setSubjectPlace(place);
                 }}
@@ -937,10 +943,14 @@ function guideMatches(
   places: RankedPlace[],
 ): boolean {
   if (!request) return false;
-  const place = places.find((item) => (request.kind === 'spot' ? item.id === request.osm : item.pointId === request.id));
+  if (request.kind === 'point') {
+    if (view.role !== 'point') return false;
+    const place = places.find((item) => item.pointId === request.id);
+    return place ? view.name === place.name : Boolean(view.name);
+  }
+  const place = places.find((item) => item.id === request.osm);
   if (!place) return false;
-  if (view.name !== place.name) return false;
-  return request.kind === 'point' ? view.role === 'point' : view.role !== 'point';
+  return view.role !== 'point' && view.name === place.name;
 }
 
 function viewKey(view: SelectionView | null): string {

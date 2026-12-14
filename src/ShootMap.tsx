@@ -24,7 +24,7 @@ import { cardinal, type RankedSpot, type SceneChoice } from './region-places';
 import type { ShootPoint } from './shoot-points';
 import { useSyncedShootPoints, type SyncMode } from './use-shoot-points';
 
-type PinSelection = { kind: 'spot'; osm: string } | { kind: 'point'; id: string };
+export type PinSelection = { kind: 'spot'; osm: string } | { kind: 'point'; id: string };
 
 export interface SelectionView {
   role: 'weekly' | 'place' | 'point';
@@ -62,6 +62,7 @@ export function ShootMap({
   spots,
   activeOsm,
   onSelect,
+  onPick,
   scene,
   basis,
   windowKind,
@@ -93,6 +94,8 @@ export function ShootMap({
   spots: RankedSpot[];
   activeOsm: string;
   onSelect: (osm: string) => void;
+  /** 추천·저장 핀을 고르거나 선택을 지울 때 바깥 화면에 알립니다. */
+  onPick?: (selection: PinSelection | null) => void;
   scene: SceneChoice | null;
   basis: string;
   windowKind: WindowKind;
@@ -152,8 +155,10 @@ export function ShootMap({
   const roadMarkersRef = useRef<mapboxgl.Marker[]>([]);
   const roadHold = useRef(false);
   const onSelectRef = useRef(onSelect);
+  const onPickRef = useRef(onPick);
   const fitted = useRef('');
   onSelectRef.current = onSelect;
+  onPickRef.current = onPick;
   const internal = useSyncedShootPoints(region, uid, sessionReady, external === null);
   const points = external?.points ?? internal.points;
   const mode = external?.mode ?? internal.mode;
@@ -281,6 +286,7 @@ export function ShootMap({
     map.on('rotate', rememberBearing);
     const hideMapChrome = () => {
       ensureTerrainLayers(map);
+      hideStylePois(map);
       for (const node of map.getContainer().querySelectorAll(
         '.mapboxgl-ctrl-attrib, .mapboxgl-ctrl-attrib-button, .mapboxgl-ctrl-logo, .mapboxgl-compact-show, .mapboxgl-ctrl-bottom-right',
       )) {
@@ -304,12 +310,12 @@ export function ShootMap({
         ignoreMapClick.current = false;
         return;
       }
-      if (target instanceof Element && target.closest('.map-pin, .map-info, .map-search, .point-save')) return;
+      if (target instanceof Element && target.closest('.map-pin, .map-info, .map-pick, .map-search, .point-save')) return;
     });
     map.on('contextmenu', (event) => {
       event.preventDefault();
       const target = event.originalEvent.target;
-      if (target instanceof Element && target.closest('.map-pin, .map-info, .map-search, .point-save')) return;
+      if (target instanceof Element && target.closest('.map-pin, .map-info, .map-pick, .map-search, .point-save')) return;
       setDraft({ lat: event.lngLat.lat, lng: event.lngLat.lng, x: event.point.x, y: event.point.y });
       setName('');
       setPointError(null);
@@ -372,10 +378,12 @@ export function ShootMap({
         markersRef.current.push(
           placeMarker(map, spot, spot.osm === activeOsm, picked, () => {
             holdMapClick();
-            setSelected({ kind: 'spot', osm: spot.osm });
+            const next = { kind: 'spot' as const, osm: spot.osm };
+            setSelected(next);
             setDraft(null);
             setName('');
             onSelectRef.current(spot.osm);
+            onPickRef.current?.(next);
             onOpenGuideRef.current?.();
           }),
         );
@@ -386,9 +394,11 @@ export function ShootMap({
         markersRef.current.push(
           userMarker(map, point, picked, () => {
             holdMapClick();
-            setSelected({ kind: 'point', id: point.id });
+            const next = { kind: 'point' as const, id: point.id };
+            setSelected(next);
             setDraft(null);
             setName('');
+            onPickRef.current?.(next);
             onOpenGuideRef.current?.();
           }),
         );
@@ -773,6 +783,54 @@ export function ShootMap({
                 3D 입체
               </button>
             </div>
+            <p className="map-legend map-legend-float" aria-label="지도 점 범례">
+              <span>
+                <span className="map-pin weekly" aria-hidden="true" /> 이번 주 선정
+              </span>
+              <span>
+                <span className="map-pin" aria-hidden="true" /> 추천 장소
+              </span>
+              <span>
+                <span className="map-pin mine" aria-hidden="true" /> 저장한 지점
+              </span>
+              <span>
+                <span className="map-pin author" aria-hidden="true">
+                  작
+                </span>{' '}
+                작가
+              </span>
+              <span>
+                <span className="map-pin subject" aria-hidden="true">
+                  피
+                </span>{' '}
+                피사체
+              </span>
+            </p>
+            {selectionView ? (
+              <aside className="map-pick" data-map-pick data-role={selectionView.role} aria-live="polite">
+                <div className="map-pick-head">
+                  <div>
+                    <p className="map-pick-role">{selectionView.roleLabel}</p>
+                    <h3 data-place>{selectionView.name}</h3>
+                  </div>
+                  <button
+                    type="button"
+                    className="map-info-close"
+                    onClick={() => {
+                      setSelected(null);
+                      onPickRef.current?.(null);
+                    }}
+                  >
+                    닫기
+                  </button>
+                </div>
+                <p className="map-pick-meta" data-address>
+                  {selectionView.address}
+                </p>
+                <p className="map-pick-meta">{selectionView.time}</p>
+                <p className="map-pick-coords">{selectionView.coords}</p>
+              </aside>
+            ) : null}
           </div>
           {!bare && <p className="note">{syncNote(mode)}</p>}
           {!bare && (
@@ -798,9 +856,11 @@ export function ShootMap({
                 className="point-name"
                 aria-pressed={selected?.kind === 'point' && selected.id === point.id}
                 onClick={() => {
-                  setSelected({ kind: 'point', id: point.id });
+                  const next = { kind: 'point' as const, id: point.id };
+                  setSelected(next);
                   setDraft(null);
                   setName('');
+                  onPick?.(next);
                   onOpenGuide?.();
                 }}
               >
@@ -999,6 +1059,20 @@ function hideBuildings(map: mapboxgl.Map): void {
   for (const id of extrusionIds(map)) map.setLayoutProperty(id, 'visibility', 'none');
 }
 
+/** 맵박스 스타일 POI·지명 점은 앱 핀처럼 보이지만 눌러도 반응이 없습니다. 숨깁니다. */
+function hideStylePois(map: mapboxgl.Map): void {
+  const layers = map.getStyle()?.layers ?? [];
+  for (const layer of layers) {
+    if (layer.type !== 'symbol' && layer.type !== 'circle') continue;
+    if (!/poi|place-|settlement|transit|airport|rail|natural-point|waterway-label|road-label/i.test(layer.id)) continue;
+    try {
+      map.setLayoutProperty(layer.id, 'visibility', 'none');
+    } catch {
+      /* 레이어가 잠시 없으면 건너뜁니다. */
+    }
+  }
+}
+
 function syncNote(mode: 'local' | 'syncing' | 'synced' | 'error'): string {
   if (mode === 'synced') return '저장한 지점은 이 계정에 올라갑니다. 같은 아이디로 맥, 아이폰, 웹사이트에서 보입니다.';
   if (mode === 'syncing') return '계정에 저장된 촬영 지점을 맞추는 중입니다.';
@@ -1013,8 +1087,16 @@ function placeMarker(map: mapboxgl.Map, spot: RankedSpot, weekly: boolean, picke
   if (picked) element.classList.add('picked');
   element.dataset.pin = spot.name;
   element.dataset.pinRole = weekly ? 'weekly' : 'place';
-  element.setAttribute('aria-label', weekly ? `${spot.name}, 이번 주 선정` : spot.name);
+  const roleLabel = weekly ? '이번 주 선정' : '추천 장소';
+  element.title = `${roleLabel}: ${spot.name}`;
+  element.setAttribute('aria-label', `${roleLabel}: ${spot.name}`);
   element.setAttribute('aria-pressed', picked ? 'true' : 'false');
+  if (picked) {
+    const label = document.createElement('span');
+    label.className = 'map-pin-label';
+    label.textContent = spot.name;
+    element.appendChild(label);
+  }
   element.addEventListener('click', (event) => {
     event.stopPropagation();
     onPick();
@@ -1027,8 +1109,15 @@ function userMarker(map: mapboxgl.Map, point: ShootPoint, picked: boolean, onPic
   element.type = 'button';
   element.className = picked ? 'map-pin mine picked' : 'map-pin mine';
   element.dataset.userPin = point.name;
-  element.setAttribute('aria-label', point.name);
+  element.title = `저장한 지점: ${point.name}`;
+  element.setAttribute('aria-label', `저장한 지점: ${point.name}`);
   element.setAttribute('aria-pressed', picked ? 'true' : 'false');
+  if (picked) {
+    const label = document.createElement('span');
+    label.className = 'map-pin-label';
+    label.textContent = point.name;
+    element.appendChild(label);
+  }
   element.addEventListener('click', (event) => {
     event.stopPropagation();
     onPick();
@@ -1065,6 +1154,7 @@ function sightMarker(
   element.className = `map-pin ${role}`;
   element.dataset.sightPin = role;
   element.textContent = role === 'ridge' ? '' : label.slice(0, 1);
+  element.title = label;
   element.setAttribute('aria-label', label);
   element.addEventListener('click', (event) => event.stopPropagation());
   const marker = new mapboxgl.Marker({ element, anchor: 'center', draggable: Boolean(onDragEnd) }).setLngLat([lng, lat]).addTo(map);
