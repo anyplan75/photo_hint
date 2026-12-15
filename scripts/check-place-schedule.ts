@@ -14,7 +14,7 @@ const sample: PlaceScheduleResult = {
   lat: 33.395112,
   lng: 126.24028,
   status: { state: 'missing', detail: '미연결' },
-  billingNote: '인공지능 미연결 · 포인트 차감 없음(계산된 후보만)',
+  billingNote: '오프라인·미연결 폴백 · 포인트 차감 없음(천문·좌표로 계산한 후보만)',
   aiCharged: false,
   ridgeNote: null,
   facts: [],

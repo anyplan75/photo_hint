@@ -88,7 +88,7 @@ export async function buildPlaceSchedule(
       lat: point.lat,
       lng: point.lng,
       status: { state: 'missing', detail: GEMINI_UNCONNECTED },
-      billingNote: '인공지능 미연결 · 포인트 차감 없음(계산된 후보만)',
+      billingNote: '오프라인·미연결 폴백 · 포인트 차감 없음(천문·좌표로 계산한 후보만)',
       aiCharged: false,
       ridgeNote: ridge.note,
       facts,
