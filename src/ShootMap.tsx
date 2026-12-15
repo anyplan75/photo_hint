@@ -281,28 +281,22 @@ export function ShootMap({
       style: 'mapbox://styles/mapbox/dark-v11',
       center: center ? [center.lng, center.lat] : [126.55, 33.38],
       zoom: center ? 9 : 8,
-      attributionControl: false,
+      // Mapbox TOS: 로고·저작권(attribution) 표시를 유지합니다.
+      attributionControl: true,
     });
     map.addControl(new mapboxgl.NavigationControl({ showCompass: true, visualizePitch: true }), 'top-right');
     map.on('pitch', () => setPitch(Math.round(map.getPitch())));
     const rememberBearing = () => setMapBearing(map.getBearing());
     map.on('rotate', rememberBearing);
-    const hideMapChrome = () => {
+    const onStyleReady = () => {
       ensureTerrainLayers(map);
       hideStylePois(map);
-      for (const node of map.getContainer().querySelectorAll(
-        '.mapboxgl-ctrl-attrib, .mapboxgl-ctrl-attrib-button, .mapboxgl-ctrl-logo, .mapboxgl-compact-show, .mapboxgl-ctrl-bottom-right',
-      )) {
-        node.remove();
-      }
     };
     map.on('load', () => {
       rememberBearing();
-      hideMapChrome();
+      onStyleReady();
     });
-    map.on('style.load', hideMapChrome);
-    const chromeWatch = new MutationObserver(hideMapChrome);
-    chromeWatch.observe(map.getContainer(), { childList: true, subtree: true });
+    map.on('style.load', onStyleReady);
     map.on('dragend', () => {
       const next = map.getCenter();
       onDragRef.current?.(next.lat, next.lng);
@@ -337,7 +331,6 @@ export function ShootMap({
     return () => {
       window.cancelAnimationFrame(frame);
       observer.disconnect();
-      chromeWatch.disconnect();
       markersRef.current.forEach((marker) => marker.remove());
       markersRef.current = [];
       sightMarkersRef.current.forEach((marker) => marker.remove());

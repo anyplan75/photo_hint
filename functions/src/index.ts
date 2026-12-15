@@ -2,6 +2,7 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 import { initializeApp } from 'firebase-admin/app';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
+import { defineSecret } from 'firebase-functions/params';
 import { setGlobalOptions } from 'firebase-functions/v2';
 import { CallableRequest, HttpsError, onCall } from 'firebase-functions/v2/https';
 import {
@@ -9,6 +10,7 @@ import {
   SignedDataVerifier,
   type JWSTransactionDecodedPayload,
 } from '@apple/app-store-server-library';
+import { generateGeminiJson } from './gemini';
 import { packForProduct } from './packs';
 
 initializeApp();
@@ -17,6 +19,9 @@ setGlobalOptions({
   region: 'asia-northeast3',
   maxInstances: 10,
 });
+
+/** Gemini API 키. 값은 Secret Manager에만 둡니다. 이름: GEMINI_API_KEY */
+const geminiApiKey = defineSecret('GEMINI_API_KEY');
 
 /** 촬영 지점·포인트와 같은 서울 DB */
 const DATABASE_ID = 'geuttae-places';
@@ -71,6 +76,51 @@ async function decodeTransaction(signedTransaction: string): Promise<JWSTransact
     }
   }
 }
+
+type AskGeminiRequest = {
+  system?: string;
+  script?: string;
+  schema?: Record<string, unknown> | null;
+};
+
+type AskGeminiResponse = {
+  text: string;
+  detail: string;
+};
+
+/**
+ * 클라이언트는 Generative Language를 직접 부르지 않습니다.
+ * 로그인 사용자의 질문만 서버 시크릿으로 Gemini에 전달합니다.
+ */
+export const askGeminiJson = onCall(
+  {
+    enforceAppCheck: false,
+    cors: true,
+    secrets: [geminiApiKey],
+    timeoutSeconds: 60,
+  },
+  async (request: CallableRequest<AskGeminiRequest>): Promise<AskGeminiResponse> => {
+    if (!request.auth?.uid) {
+      throw new HttpsError('unauthenticated', '로그인이 필요합니다.');
+    }
+    const system = typeof request.data?.system === 'string' ? request.data.system : '';
+    const script = typeof request.data?.script === 'string' ? request.data.script : '';
+    const schema =
+      request.data?.schema && typeof request.data.schema === 'object' ? request.data.schema : null;
+    const apiKey = geminiApiKey.value().trim();
+    if (!apiKey) {
+      throw new HttpsError('failed-precondition', '서버에 인공지능 암호(GEMINI_API_KEY)가 없습니다.');
+    }
+    const result = await generateGeminiJson({ apiKey, system, script, schema });
+    if (result.kind === 'text') {
+      return { text: result.text, detail: '인공지능이 연결되었습니다.' };
+    }
+    if (result.kind === 'empty') {
+      return { text: '', detail: '인공지능 답 본문이 비었습니다.' };
+    }
+    throw new HttpsError('unavailable', result.detail);
+  },
+);
 
 export const creditAiPointsPurchase = onCall(
   {
