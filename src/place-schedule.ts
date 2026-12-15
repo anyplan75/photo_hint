@@ -1,9 +1,6 @@
-import {
-  askGeminiJson,
-  GEMINI_UNCONNECTED,
-  hasGeminiKey,
-  type AiConnection,
-} from './ai-brief';
+import { httpsCallable } from 'firebase/functions';
+import { GEMINI_UNCONNECTED, hasGeminiKey, type AiConnection } from './ai-brief';
+import { firebaseServices } from './firebase-app';
 import { describeCompositionIntent } from './shoot-composition';
 import { getDaySky, moonPhaseName, skyPosition } from './sky';
 import { showersOn } from './sky-scene';
@@ -59,10 +56,10 @@ export interface PlaceScheduleResult {
 export interface PlaceScheduleOptions {
   now?: Date;
   /**
-   * Gemini를 부를지 결정합니다.
-   * - allow: 호출
-   * - block: 호출하지 않고 결정론 후보만(포인트 부족·미로그인 등)
-   * 암호가 없으면 이 값과 관계없이 미연결 무료 경로입니다.
+   * 서버 AI(`analyzePlaceSchedule`)를 부를지 결정합니다.
+   * - allow: 호출(서버에서 포인트 차감·환급)
+   * - block: 호출하지 않고 결정론 후보만(미로그인 등)
+   * 서버·로그인이 없으면 이 값과 관계없이 미연결 무료 경로입니다.
    */
   aiAccess?: { allow: true } | { allow: false; detail: string };
 }
@@ -124,77 +121,125 @@ export async function buildPlaceSchedule(
   }
 
   const intent = describeCompositionIntent(point);
-  const script = [
-    `자리 이름: ${point.name}`,
-    `좌표: ${point.lat.toFixed(5)}, ${point.lng.toFixed(5)} (Asia/Seoul)`,
-    ridge.note ? `능선: ${ridge.note}` : '능선: 맵박스 지형을 읽지 못했거나 막힘이 확인되지 않음. 능선을 지어 내지 말 것.',
-    intent
-      ? `저장된 구도 의도: ${intent} 이 의도에 맞는 시간대(빛 방향·고도·화각)와 짧은 촬영 노하우를 why에 적어라.`
-      : '저장된 구도 없음. 좌표·해·달·능선만으로 고른다.',
-    '아래 후보만 골라 3~5개 일정 JSON을 만들어라. picks 배열. 각 항목은 factId(아래 id만), title(짧은 한국어), why(해·달·별·능선 + 구도 의도·촬영 노하우).',
-    '새 장소 이름·가짜 날짜·목록에 없는 factId는 넣지 마라.',
-    ...facts.map(
-      (fact) =>
-        `- id:${fact.id} | ${fact.label} | ${fact.startIso}~${fact.endIso} | ${fact.body} | 방위 ${fact.azimuth ?? '-'} 고도 ${fact.altitude ?? '-'} | ${fact.note}`,
-    ),
-  ].join('\n');
-
-  const asked = await askGeminiJson(
-    '너는 사진 촬영 일정 도우미다. 사용자가 저장한 구도 의도를 읽고, 준 후보 id만 골라 시간대와 촬영 노하우를 안내한다. 새 장소와 가짜 시각은 만들지 않는다. JSON만 쓴다.',
-    script,
-    {
-      type: 'OBJECT',
-      properties: {
-        picks: {
-          type: 'ARRAY',
-          items: {
-            type: 'OBJECT',
-            properties: {
-              factId: { type: 'STRING' },
-              title: { type: 'STRING' },
-              why: { type: 'STRING' },
-            },
-            required: ['factId', 'title', 'why'],
-          },
-        },
-      },
-      required: ['picks'],
-    },
-    signal,
-  );
-
-  if (signal.aborted) {
+  const services = firebaseServices();
+  if (!services?.functions) {
     return emptyResult(point, { state: 'missing', detail: GEMINI_UNCONNECTED }, ridge.note, null);
   }
 
-  const byId = new Map(facts.map((fact) => [fact.id, fact]));
-  const slots = parsePicks(asked.text, byId, point.name);
-  const aiCharged = asked.status.state === 'connected' && slots.length > 0;
-  const result: PlaceScheduleResult = {
-    pointId: point.id,
-    placeName: point.name,
-    lat: point.lat,
-    lng: point.lng,
-    status:
-      asked.status.state === 'connected' && slots.length > 0
-        ? asked.status
-        : asked.status.state === 'missing'
-          ? asked.status
-          : slots.length > 0
-            ? { state: 'connected', detail: '계산된 후보로 일정을 채웠습니다.' }
-            : asked.status,
-    billingNote: aiCharged ? 'AI 분석 1회 · 1포인트 차감' : 'AI 분석 실패 · 포인트 환급',
-    aiCharged,
-    ridgeNote: ridge.note,
-    facts,
-    slots:
-      slots.length > 0
-        ? slots
-        : facts.slice(0, 4).map((fact) => slotFromFact(fact, point.name, fact.note)),
-    builtAt: new Date().toISOString(),
-  };
-  rememberSchedule(result);
-  return result;
+  try {
+    const call = httpsCallable<
+      {
+        placeName: string;
+        lat: number;
+        lng: number;
+        ridgeNote: string | null;
+        intent: string | null;
+        facts: ScheduleFact[];
+      },
+      {
+        picks: { factId: string; title: string; why: string }[];
+        detail: string;
+        charged: boolean;
+        balance: number;
+        billingNote: string;
+      }
+    >(services.functions, 'analyzePlaceSchedule');
+    const response = await call({
+      placeName: point.name,
+      lat: point.lat,
+      lng: point.lng,
+      ridgeNote: ridge.note,
+      intent,
+      facts,
+    });
+    if (signal.aborted) {
+      return emptyResult(point, { state: 'missing', detail: GEMINI_UNCONNECTED }, ridge.note, null);
+    }
+
+    const byId = new Map(facts.map((fact) => [fact.id, fact]));
+    const slots = slotsFromPicks(response.data?.picks ?? [], byId, point.name);
+    const aiCharged = Boolean(response.data?.charged && slots.length > 0);
+    const result: PlaceScheduleResult = {
+      pointId: point.id,
+      placeName: point.name,
+      lat: point.lat,
+      lng: point.lng,
+      status:
+        aiCharged
+          ? { state: 'connected', detail: response.data?.detail || '인공지능이 연결되었습니다.' }
+          : {
+              state: 'empty',
+              detail: response.data?.detail || '인공지능 답에서 유효한 일정을 고르지 못했습니다.',
+            },
+      billingNote: response.data?.billingNote ?? (aiCharged ? 'AI 분석 1회 · 1포인트 차감' : 'AI 분석 실패 · 포인트 환급'),
+      aiCharged,
+      ridgeNote: ridge.note,
+      facts,
+      slots:
+        slots.length > 0
+          ? slots
+          : facts.slice(0, 4).map((fact) => slotFromFact(fact, point.name, fact.note)),
+      builtAt: new Date().toISOString(),
+    };
+    rememberSchedule(result);
+    return result;
+  } catch (error) {
+    if (signal.aborted) {
+      return emptyResult(point, { state: 'missing', detail: GEMINI_UNCONNECTED }, ridge.note, null);
+    }
+    const detail = scheduleErrorDetail(error);
+    const fallback = facts.slice(0, 4).map((fact) => slotFromFact(fact, point.name, fact.note));
+    const result: PlaceScheduleResult = {
+      pointId: point.id,
+      placeName: point.name,
+      lat: point.lat,
+      lng: point.lng,
+      status: { state: 'rejected', detail },
+      billingNote: detail,
+      aiCharged: false,
+      ridgeNote: ridge.note,
+      facts,
+      slots: fallback,
+      builtAt: new Date().toISOString(),
+    };
+    rememberSchedule(result);
+    return result;
+  }
+}
+
+function scheduleErrorDetail(error: unknown): string {
+  const code =
+    error && typeof error === 'object' && 'code' in error ? String((error as { code?: unknown }).code ?? '') : '';
+  if (code.includes('resource-exhausted')) {
+    return error && typeof error === 'object' && 'message' in error && typeof (error as { message: unknown }).message === 'string'
+      ? (error as { message: string }).message
+      : '포인트가 부족합니다.';
+  }
+  if (code.includes('unauthenticated')) return 'AI 일정 분석은 로그인이 필요합니다.';
+  if (code.includes('failed-precondition')) return GEMINI_UNCONNECTED;
+  return '인공지능 서버에 연결하지 못했습니다. 계산된 후보만 둡니다.';
+}
+
+function slotsFromPicks(
+  picks: { factId: string; title: string; why: string }[],
+  byId: Map<string, ScheduleFact>,
+  placeName: string,
+): ScheduleSlot[] {
+  const slots: ScheduleSlot[] = [];
+  for (const pick of picks) {
+    const fact = byId.get(pick.factId);
+    if (!fact || fact.id === 'ridge-context') continue;
+    slots.push({
+      id: fact.id,
+      title: (pick.title.trim() || `${placeName} · ${fact.label}`).slice(0, 80),
+      start: new Date(fact.startIso),
+      end: new Date(fact.endIso),
+      why: (pick.why.trim() || fact.note).slice(0, 240),
+      factId: fact.id,
+    });
+    if (slots.length >= 5) break;
+  }
+  return slots;
 }
 
 function collectFacts(lat: number, lng: number, now: Date, ridge: RidgeProbe): ScheduleFact[] {
@@ -380,37 +425,6 @@ async function probeRidge(lat: number, lng: number, now: Date, signal: AbortSign
 function angleNear(a: number, b: number, limit: number): boolean {
   const d = Math.abs(((a - b + 540) % 360) - 180);
   return d <= limit;
-}
-
-function parsePicks(text: string, byId: Map<string, ScheduleFact>, placeName: string): ScheduleSlot[] {
-  const match = text.match(/\{[\s\S]*\}/);
-  if (!match) return [];
-  try {
-    const parsed = JSON.parse(match[0]) as { picks?: unknown };
-    if (!Array.isArray(parsed.picks)) return [];
-    const slots: ScheduleSlot[] = [];
-    for (const row of parsed.picks) {
-      if (!row || typeof row !== 'object') continue;
-      const item = row as { factId?: unknown; title?: unknown; why?: unknown };
-      if (typeof item.factId !== 'string') continue;
-      const fact = byId.get(item.factId);
-      if (!fact || fact.id === 'ridge-context') continue;
-      const title = typeof item.title === 'string' && item.title.trim() ? item.title.trim() : `${placeName} · ${fact.label}`;
-      const why = typeof item.why === 'string' && item.why.trim() ? item.why.trim() : fact.note;
-      slots.push({
-        id: fact.id,
-        title: title.slice(0, 80),
-        start: new Date(fact.startIso),
-        end: new Date(fact.endIso),
-        why: why.slice(0, 240),
-        factId: fact.id,
-      });
-      if (slots.length >= 5) break;
-    }
-    return slots;
-  } catch {
-    return [];
-  }
 }
 
 function slotFromFact(fact: ScheduleFact, placeName: string, why: string): ScheduleSlot {

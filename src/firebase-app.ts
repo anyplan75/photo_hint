@@ -1,4 +1,5 @@
 import { initializeApp, type FirebaseApp } from 'firebase/app';
+import { initializeAppCheck, ReCaptchaV3Provider } from 'firebase/app-check';
 import { getAuth, type Auth } from 'firebase/auth';
 import { getFirestore, type Firestore } from 'firebase/firestore';
 import { getFunctions, type Functions } from 'firebase/functions';
@@ -28,6 +29,7 @@ export function firebaseServices(): FirebaseServices | null {
     return null;
   }
   const app = initializeApp(config);
+  startAppCheck(app);
   cached = {
     app,
     auth: getAuth(app),
@@ -35,6 +37,23 @@ export function firebaseServices(): FirebaseServices | null {
     functions: getFunctions(app, FUNCTIONS_REGION),
   };
   return cached;
+}
+
+/**
+ * App Check(reCAPTCHA v3). 사이트 키가 있을 때만 켭니다.
+ * Cloud Functions는 enforceAppCheck=true 이므로, 배포 전에 콘솔·사이트 키를 준비합니다.
+ */
+function startAppCheck(app: FirebaseApp): void {
+  const siteKey = import.meta.env.VITE_FIREBASE_APPCHECK_SITE_KEY?.trim();
+  if (!siteKey) return;
+  try {
+    initializeAppCheck(app, {
+      provider: new ReCaptchaV3Provider(siteKey),
+      isTokenAutoRefreshEnabled: true,
+    });
+  } catch {
+    // 중복 초기화 등은 무시하고 인증·DB는 계속 씁니다.
+  }
 }
 
 function readConfig(): { apiKey: string; authDomain: string; projectId: string; appId: string } | null {

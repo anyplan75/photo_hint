@@ -1,13 +1,6 @@
 import { useEffect, useState } from 'react';
 import { GEMINI_UNCONNECTED, hasGeminiKey } from './ai-brief';
-import {
-  ANALYSIS_POINT_COST,
-  PRICE_LABEL,
-  commitReservedPoint,
-  releaseReservedPoint,
-  reserveAnalysisPoint,
-  useAiPoints,
-} from './ai-points';
+import { ANALYSIS_POINT_COST, PRICE_LABEL, useAiPoints } from './ai-points';
 import {
   buildPlaceSchedule,
   downloadIcs,
@@ -52,69 +45,25 @@ export function PlaceSchedule({
     setCalendarNote(null);
 
     void (async () => {
-      let reserved = false;
-      let aiAccess: { allow: true } | { allow: false; detail: string } = {
-        allow: false,
-        detail: 'AI 일정 분석을 준비하는 중입니다.',
-      };
-
       try {
+        let aiAccess: { allow: true } | { allow: false; detail: string } | undefined;
         if (!hasGeminiKey()) {
-          aiAccess = { allow: false, detail: GEMINI_UNCONNECTED };
+          aiAccess = undefined;
         } else if (!uid) {
           aiAccess = {
             allow: false,
             detail: `AI 일정 분석은 로그인과 포인트가 필요합니다. ${PRICE_LABEL}.`,
           };
         } else {
-          const gate = await reserveAnalysisPoint(uid);
-          if (controller.signal.aborted) {
-            if (gate.kind === 'reserved') await releaseReservedPoint(uid);
-            return;
-          }
-          if (gate.kind === 'reserved') {
-            reserved = true;
-            aiAccess = { allow: true };
-          } else if (gate.kind === 'insufficient') {
-            aiAccess = { allow: false, detail: gate.detail };
-          } else if (gate.kind === 'need-login') {
-            aiAccess = { allow: false, detail: gate.detail };
-          } else {
-            aiAccess = { allow: false, detail: gate.detail };
-          }
+          // 포인트 차감·환급은 서버 analyzePlaceSchedule이 원자적으로 처리합니다.
+          aiAccess = { allow: true };
         }
 
-        // 미연결은 buildPlaceSchedule 안에서 무료 경로로 처리합니다.
-        const accessForBuild =
-          !hasGeminiKey()
-            ? undefined
-            : aiAccess.allow
-              ? { allow: true as const }
-              : { allow: false as const, detail: aiAccess.detail };
-
-        const result = await buildPlaceSchedule(point, controller.signal, {
-          aiAccess: accessForBuild,
-        });
-        if (controller.signal.aborted) {
-          if (reserved) await releaseReservedPoint(uid!);
-          return;
-        }
-
-        if (reserved && uid) {
-          if (result.aiCharged) await commitReservedPoint(uid);
-          else await releaseReservedPoint(uid);
-        }
-
+        const result = await buildPlaceSchedule(point, controller.signal, { aiAccess });
+        if (controller.signal.aborted) return;
         setSchedule(result);
         setBusy(false);
       } catch {
-        if (reserved && uid) {
-          try {
-            await releaseReservedPoint(uid);
-          } catch {
-            // 환급 실패는 다음 분석 전에 held를 다시 맞출 수 있게 로그만 남기지 않습니다.
-          }
-        }
         if (!controller.signal.aborted) {
           setBusy(false);
         }
