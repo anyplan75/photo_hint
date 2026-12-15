@@ -17,12 +17,21 @@ npm run check     # 계산 검사 스크립트
 npm run build:ios / npm run build:mac   # 앱에 화면을 구울 때만
 ```
 
+## 전역 앱 보호 및 아키텍처 절대 규칙
+
+- **Gemini는 서버만.** 클라이언트·`VITE_*`·GitHub Pages 빌드에 Gemini API 키를 넣지 않습니다. Cloud Functions 시크릿 이름만 `GEMINI_API_KEY`입니다. AI 시스템 프롬프트도 `functions/`에만 둡니다.
+- **지도 공개 토큰**은 `VITE_MAPBOX_ACCESS_TOKEN`(`pk.`만)을 빌드 환경에 둡니다. Mapbox 로고·attribution을 숨기지 않습니다.
+- **Firebase 웹 설정**은 공개 성격이나 App Check·Firestore 규칙으로 보호합니다. App Check 사이트 키 이름은 `VITE_FIREBASE_APPCHECK_SITE_KEY`입니다.
+- **핵심 과금·영수증 검증·AI 일정 차감**은 Cloud Functions에서만 신뢰합니다. 클라이언트 held/잔액 조작을 진실로 쓰지 않습니다.
+- **배포 빌드**는 소스맵 비활성·최소화·`console`/`debugger` 제거를 유지합니다(`vite.config.ts`).
+- **라이선스**는 루트 `LICENSE`·`NOTICE`를 따릅니다. GPL 계열 의존성을 새로 넣기 전에 `license-checker`로 확인합니다.
+- 설정 화면에 비밀 키를 붙여 넣는 칸을 만들지 않습니다. 비밀 **값**은 코드·문서·로그·커밋에 쓰지 않고 **이름만** 적습니다.
+
 ## 꼭 지킬 것
 
 - `main`에 합치면 GitHub Pages 웹이 자동으로 갱신됩니다. `main`에는 확인한 변경만 합칩니다.
-- 지도 공개 토큰은 `VITE_MAPBOX_ACCESS_TOKEN` 이름으로 빌드 환경에만 둡니다. **Gemini는 서버만** — 클라이언트/`VITE_*`에 두지 않고 Cloud Functions 시크릿 `GEMINI_API_KEY`만 씁니다. 설정 화면에 붙여 넣는 칸을 만들지 않습니다.
 - 카메라 안내 문장, 맥 창 크기 등 앱에 구워지는 변경은 웹 배포만으로는 설치된 앱에 반영되지 않습니다. 새 빌드가 필요합니다.
-- 안드로이드 앱은 없습니다. 빌드 결과(`dist/`, `EXE/`, `android/`)는 커밋하지 않습니다.
+- 안드로이드 앱은 없습니다. 빌드 결과(`dist/`, `EXE/`, `android/`)는 커밋하지 않습니다. `ios/App/App/public`에 토큰이 섞인 번들을 커밋하지 않습니다.
 - Xcode 빌드와 서명은 Mac에서만 됩니다. Linux 환경(예: Devin 기본 VM)에서는 코드 수정과 텍스트 검사까지만 하고, 빌드 확인은 Mac에서 합니다.
 
 ## 작업 방식 (Cursor·Devin 공통)

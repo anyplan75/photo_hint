@@ -15,4 +15,13 @@ export default defineConfig({
     host: '0.0.0.0',
     port: 4173,
   },
+  build: {
+    // 배포 번들에 소스맵을 넣지 않습니다.
+    sourcemap: false,
+    minify: 'esbuild',
+  },
+  esbuild: {
+    // 프로덕션에서 디버그 로그·debugger를 제거합니다.
+    drop: ['console', 'debugger'],
+  },
 });
