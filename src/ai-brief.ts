@@ -1,9 +1,8 @@
-// 바로낚시의 인공지능브리핑과 같은 구글 제미나이 주소입니다.
-// 암호는 빌드 환경 VITE_GEMINI_API_KEY 에만 둡니다. 이 파일에 적지 않습니다.
-// 암호가 없으면 호출하지 않고, 자리 이름과 글 주소를 만들지 않습니다.
+// 인공지능은 Cloud Functions(askGeminiJson)만 통해 호출합니다.
+// 클라이언트에 Gemini API 키를 두지 않습니다. 서버 시크릿 이름은 GEMINI_API_KEY 입니다.
 
-const MODELS = ['gemini-3.8-flash', 'gemini-2.5-flash'];
-const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
+import { httpsCallable } from 'firebase/functions';
+import { firebaseServices } from './firebase-app';
 
 export type AiState = 'missing' | 'checking' | 'connected' | 'rejected' | 'empty';
 
@@ -26,29 +25,38 @@ export interface AdvicePost {
 
 const MISSING: AiConnection = {
   state: 'missing',
-  detail: '인공지능이 연결되지 않았습니다. 암호가 없습니다. 자리와 사진 글은 만들지 않습니다.',
+  detail: '인공지능이 연결되지 않았습니다. 계정 연결이 없거나 로그인이 필요합니다. 자리와 사진 글은 만들지 않습니다.',
 };
 
 /** 일정·자리 분석에 쓸 짧은 미연결 안내입니다. */
 export const GEMINI_UNCONNECTED = '미연결';
 
-function readKey(): string {
-  return (import.meta.env?.VITE_GEMINI_API_KEY ?? '').trim();
-}
-
-/** 암호가 있는지만 봅니다. 값은 돌려주지 않습니다. */
+/** Firebase가 준비됐고 로그인돼 있으면 서버 Gemini를 부를 수 있습니다. */
 export function hasGeminiKey(): boolean {
-  return readKey().length > 0;
+  const services = firebaseServices();
+  return Boolean(services?.auth.currentUser && services.functions);
 }
 
 /** 호출 전에 화면에 적을 연결 상태입니다. */
 export function aiAvailability(): AiConnection {
-  if (!hasGeminiKey()) return MISSING;
-  return { state: 'checking', detail: '인공지능 암호가 있습니다. 같은 주소로 연결을 확인하는 중입니다.' };
+  const services = firebaseServices();
+  if (!services) {
+    return {
+      state: 'missing',
+      detail: '인공지능 서버(계정)가 설정되지 않았습니다. 자리와 사진 글은 만들지 않습니다.',
+    };
+  }
+  if (!services.auth.currentUser) {
+    return {
+      state: 'missing',
+      detail: '인공지능을 쓰려면 로그인이 필요합니다. 자리와 사진 글은 만들지 않습니다.',
+    };
+  }
+  return { state: 'checking', detail: '인공지능 서버에 연결을 확인하는 중입니다.' };
 }
 
 /**
- * JSON 스키마로 한 번 묻습니다. 암호가 없으면 호출하지 않습니다.
+ * JSON 스키마로 한 번 묻습니다. 서버 시크릿으로만 Gemini를 호출합니다.
  * 일정처럼 이미 계산된 후보만 고르게 할 때 씁니다.
  */
 export async function askGeminiJson(
@@ -57,24 +65,21 @@ export async function askGeminiJson(
   schema: Record<string, unknown>,
   signal: AbortSignal,
 ): Promise<{ status: AiConnection; text: string }> {
-  const key = readKey();
-  if (!key) return { status: { state: 'missing', detail: GEMINI_UNCONNECTED }, text: '' };
-  let failure: AiConnection | null = null;
-  for (const model of MODELS) {
-    if (signal.aborted) return { status: MISSING, text: '' };
-    const rich = await postModelCustom(model, system, script, key, signal, schema);
-    if (rich.kind === 'text' && rich.text.trim()) {
-      return { status: { state: 'connected', detail: '인공지능이 연결되었습니다.' }, text: rich.text };
-    }
-    if (rich.kind === 'fail') failure = rich.status;
-    else failure = emptyAfterRetry();
-    const plain = await postModelCustom(model, system, script, key, signal, null);
-    if (plain.kind === 'text' && plain.text.trim()) {
-      return { status: { state: 'connected', detail: '인공지능이 연결되었습니다.' }, text: plain.text };
-    }
-    if (plain.kind === 'fail') failure = plain.status;
+  if (signal.aborted) return { status: MISSING, text: '' };
+  if (!hasGeminiKey()) {
+    return { status: { state: 'missing', detail: GEMINI_UNCONNECTED }, text: '' };
   }
-  return { status: failure ?? emptyAfterRetry(), text: '' };
+  try {
+    const text = await callAskGemini(system, script, schema);
+    if (signal.aborted) return { status: MISSING, text: '' };
+    if (text.trim()) {
+      return { status: { state: 'connected', detail: '인공지능이 연결되었습니다.' }, text };
+    }
+    return { status: emptyAfterRetry(), text: '' };
+  } catch (error) {
+    if (signal.aborted) return { status: MISSING, text: '' };
+    return { status: rejectedFromError(error), text: '' };
+  }
 }
 
 /**
@@ -114,18 +119,24 @@ async function ask(
   places: { id: string; name: string }[],
   signal: AbortSignal,
 ): Promise<{ status: AiConnection; placeIds: string[] }> {
-  const key = readKey();
-  if (!key) return { status: MISSING, placeIds: [] };
+  if (!hasGeminiKey()) return { status: MISSING, placeIds: [] };
   if (places.length === 0) return { status: emptyAfterRetry(), placeIds: [] };
-  const first = await generate(script, key, signal);
+  const system =
+    '너는 촬영 자리 안내자다. 사용자가 준 이름만 순서를 정한다. 새 장소와 그림 주소는 만들지 마라. JSON만 써라. 키는 order.';
+  const schema = {
+    type: 'OBJECT',
+    properties: { order: { type: 'ARRAY', items: { type: 'STRING' } } },
+    required: ['order'],
+  };
+  const first = await askGeminiJson(system, script, schema, signal);
   if (signal.aborted) return { status: MISSING, placeIds: [] };
   let text = first.text;
-  let failure = first.failure;
+  let failure = first.status.state === 'connected' ? null : first.status;
   if (!text.trim()) {
-    const second = await generate(shorter, key, signal);
+    const second = await askGeminiJson(system, shorter, schema, signal);
     if (signal.aborted) return { status: MISSING, placeIds: [] };
     text = second.text;
-    failure = second.failure ?? failure;
+    if (second.status.state !== 'connected') failure = second.status;
   }
   if (!text.trim()) return { status: failure ?? emptyAfterRetry(), placeIds: [] };
   const ids = readOrder(text, places);
@@ -144,105 +155,21 @@ async function ask(
   };
 }
 
-async function generate(script: string, key: string, signal: AbortSignal): Promise<{ text: string; failure: AiConnection | null }> {
-  let failure: AiConnection | null = null;
-  for (const model of MODELS) {
-    if (signal.aborted) return { text: '', failure: MISSING };
-    try {
-      const text = await callModel(model, script, key, signal);
-      if (text.trim()) return { text, failure: null };
-      failure = emptyAfterRetry();
-    } catch (error) {
-      if (signal.aborted) return { text: '', failure: MISSING };
-      failure = error instanceof AdviceError ? error.status : rejectedStatus('인공지능 주소에 연결하지 못했습니다. 추천은 만들지 않습니다.');
-    }
-  }
-  return { text: '', failure };
-}
-
-async function callModel(model: string, script: string, apiKey: string, signal: AbortSignal): Promise<string> {
-  const rich = await postModel(model, script, apiKey, signal, true);
-  if (rich.kind === 'text') return rich.text;
-  if (signal.aborted) return '';
-  const plain = await postModel(model, script, apiKey, signal, false);
-  if (plain.kind === 'text') return plain.text;
-  if (plain.kind === 'empty' || rich.kind === 'empty') return '';
-  throw new AdviceError(plain.kind === 'fail' ? plain.status : rich.status);
-}
-
-async function postModel(
-  model: string,
-  script: string,
-  apiKey: string,
-  signal: AbortSignal,
-  jsonMode: boolean,
-): Promise<{ kind: 'text'; text: string } | { kind: 'empty' } | { kind: 'fail'; status: AiConnection }> {
-  return postModelCustom(
-    model,
-    '너는 촬영 자리 안내자다. 사용자가 준 이름만 순서를 정한다. 새 장소와 그림 주소는 만들지 마라. JSON만 써라. 키는 order.',
-    script,
-    apiKey,
-    signal,
-    jsonMode
-      ? {
-          type: 'OBJECT',
-          properties: { order: { type: 'ARRAY', items: { type: 'STRING' } } },
-          required: ['order'],
-        }
-      : null,
-  );
-}
-
-async function postModelCustom(
-  model: string,
+async function callAskGemini(
   system: string,
   script: string,
-  apiKey: string,
-  signal: AbortSignal,
   schema: Record<string, unknown> | null,
-): Promise<{ kind: 'text'; text: string } | { kind: 'empty' } | { kind: 'fail'; status: AiConnection }> {
-  const url = `${ENDPOINT}/${model}:generateContent`;
-  let response: Response;
-  try {
-    response = await fetch(url, {
-      method: 'POST',
-      signal,
-      headers: {
-        'Content-Type': 'application/json',
-        'x-goog-api-key': apiKey,
-      },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: system }] },
-        contents: [{ role: 'user', parts: [{ text: script }] }],
-        generationConfig: {
-          temperature: 0.2,
-          maxOutputTokens: 2048,
-          ...(schema
-            ? {
-                responseMimeType: 'application/json',
-                thinkingConfig: { thinkingBudget: 0 },
-                responseSchema: schema,
-              }
-            : {}),
-        },
-      }),
-    });
-  } catch {
-    return { kind: 'fail', status: rejectedStatus('인공지능 주소에 연결하지 못했습니다. 추천은 만들지 않습니다.') };
+): Promise<string> {
+  const services = firebaseServices();
+  if (!services?.functions || !services.auth.currentUser) {
+    throw new AdviceError(MISSING);
   }
-  if (!response.ok) {
-    return {
-      kind: 'fail',
-      status: rejectedStatus(
-        response.status === 400
-          ? '인공지능이 질문 형식을 거절했습니다. 추천은 만들지 않습니다.'
-          : '인공지능 연결이 거절되었습니다. 추천은 만들지 않습니다.',
-      ),
-    };
-  }
-  const payload = (await response.json()) as unknown;
-  const text = readCandidateText(payload).trim();
-  return text ? { kind: 'text', text } : { kind: 'empty' };
+  const call = httpsCallable<
+    { system: string; script: string; schema: Record<string, unknown> | null },
+    { text: string; detail: string }
+  >(services.functions, 'askGeminiJson');
+  const result = await call({ system, script, schema });
+  return typeof result.data?.text === 'string' ? result.data.text : '';
 }
 
 class AdviceError extends Error {
@@ -260,8 +187,21 @@ function emptyAfterRetry(): AiConnection {
   };
 }
 
-function rejectedStatus(detail: string): AiConnection {
-  return { state: 'rejected', detail };
+function rejectedFromError(error: unknown): AiConnection {
+  if (error instanceof AdviceError) return error.status;
+  const code =
+    error && typeof error === 'object' && 'code' in error ? String((error as { code?: unknown }).code ?? '') : '';
+  if (code.includes('unauthenticated')) {
+    return { state: 'missing', detail: '인공지능을 쓰려면 로그인이 필요합니다.' };
+  }
+  if (code.includes('failed-precondition')) {
+    return { state: 'missing', detail: GEMINI_UNCONNECTED };
+  }
+  const message =
+    error && typeof error === 'object' && 'message' in error && typeof (error as { message: unknown }).message === 'string'
+      ? (error as { message: string }).message
+      : '인공지능 서버에 연결하지 못했습니다. 추천은 만들지 않습니다.';
+  return { state: 'rejected', detail: message };
 }
 
 /** 모델 답에서 허용된 id만 꺼냅니다. 없는 id는 버립니다. */
@@ -306,23 +246,4 @@ function extractList(text: string, keyName: string): string[] {
 
 function norm(value: string): string {
   return value.trim().toLowerCase().replace(/\s+/g, '');
-}
-
-function readCandidateText(payload: unknown): string {
-  if (!payload || typeof payload !== 'object') return '';
-  const candidates = (payload as { candidates?: unknown }).candidates;
-  if (!Array.isArray(candidates)) return '';
-  const first = candidates[0];
-  if (!first || typeof first !== 'object') return '';
-  const content = (first as { content?: unknown }).content;
-  if (!content || typeof content !== 'object') return '';
-  const parts = (content as { parts?: unknown }).parts;
-  if (!Array.isArray(parts)) return '';
-  const visible = parts.flatMap((part) => {
-    if (!part || typeof part !== 'object') return [];
-    const row = part as { text?: unknown; thought?: unknown };
-    if (row.thought === true) return [];
-    return typeof row.text === 'string' ? [row.text] : [];
-  });
-  return visible.join('\n');
 }

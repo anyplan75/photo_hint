@@ -20,7 +20,7 @@ npm run build:ios / npm run build:mac   # 앱에 화면을 구울 때만
 ## 꼭 지킬 것
 
 - `main`에 합치면 GitHub Pages 웹이 자동으로 갱신됩니다. `main`에는 확인한 변경만 합칩니다.
-- 암호는 `VITE_MAPBOX_ACCESS_TOKEN`, `VITE_GEMINI_API_KEY` 이름으로 환경에만 둡니다. 설정 화면에 붙여 넣는 칸을 만들지 않습니다.
+- 지도 공개 토큰은 `VITE_MAPBOX_ACCESS_TOKEN` 이름으로 빌드 환경에만 둡니다. **Gemini는 서버만** — 클라이언트/`VITE_*`에 두지 않고 Cloud Functions 시크릿 `GEMINI_API_KEY`만 씁니다. 설정 화면에 붙여 넣는 칸을 만들지 않습니다.
 - 카메라 안내 문장, 맥 창 크기 등 앱에 구워지는 변경은 웹 배포만으로는 설치된 앱에 반영되지 않습니다. 새 빌드가 필요합니다.
 - 안드로이드 앱은 없습니다. 빌드 결과(`dist/`, `EXE/`, `android/`)는 커밋하지 않습니다.
 - Xcode 빌드와 서명은 Mac에서만 됩니다. Linux 환경(예: Devin 기본 VM)에서는 코드 수정과 텍스트 검사까지만 하고, 빌드 확인은 Mac에서 합니다.

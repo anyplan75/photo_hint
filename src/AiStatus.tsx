@@ -4,7 +4,7 @@ import type { RankedPlace } from './collect';
 
 /**
  * 인공지능 연결 상태를 보여 줍니다.
- * 암호가 없으면 추천 목록을 만들지 않습니다.
+ * 서버(로그인)가 없으면 추천 목록을 만들지 않습니다.
  */
 export function AiStatus({ places, usingHere }: { places: RankedPlace[]; usingHere: boolean }) {
   const [connection, setConnection] = useState<AiConnection>(() => aiAvailability());
@@ -17,7 +17,7 @@ export function AiStatus({ places, usingHere }: { places: RankedPlace[]; usingHe
       return;
     }
     if (places.length === 0) {
-      setConnection({ state: 'checking', detail: '인공지능 암호는 있습니다. 줄 세울 자리가 아직 없습니다.' });
+      setConnection({ state: 'checking', detail: '인공지능 서버는 준비됐습니다. 줄 세울 자리가 아직 없습니다.' });
       setPicked([]);
       return;
     }
