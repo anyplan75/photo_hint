@@ -88,8 +88,10 @@ class GeuttaeBridgeViewController: CAPBridgeViewController {
 
     override func capacitorDidLoad() {
         super.capacitorDidLoad()
-        // capacitor.config.json의 packageClassList가 비어 있어 자동 등록되지 않으므로 직접 등록합니다.
+        // 앱 안 플러그인은 capacitor.config.json의 packageClassList로 자동 등록되지 않습니다(`cap sync`가 npm 플러그인만 적습니다). 그래서 여기서 직접 등록합니다.
         bridge?.registerPluginInstance(WhenToolsPlugin())
+        bridge?.registerPluginInstance(ReferenceThumbPlugin())
+        bridge?.registerPluginInstance(PointsStorePlugin())
         if ProcessInfo.processInfo.isiOSAppOnMac {
             // 맥에서 도는 아이패드 앱은 웹에서 터치 기기처럼 보여서, 「언제야」 카메라를 숨기도록 알려 줍니다.
             let flag = WKUserScript(source: "window.__geuttaeHost = 'ios-on-mac';", injectionTime: .atDocumentStart, forMainFrameOnly: true)
