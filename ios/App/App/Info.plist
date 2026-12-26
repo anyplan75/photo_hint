@@ -18,6 +18,12 @@
 	<string>폰이 향한 방향에 맞춰 하늘의 해와 달 위치를 맞춥니다.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>참고 도감 카드에 넣을 썸네일을 앨범에서 고릅니다.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>「언제야」 카메라로 찍은 사진을 앨범에 저장합니다.</string>
+	<key>NSCalendarsWriteOnlyAccessUsageDescription</key>
+	<string>「언제야」가 계산한 촬영 날짜와 알림을 달력에 넣습니다.</string>
+	<key>NSCalendarsUsageDescription</key>
+	<string>「언제야」가 계산한 촬영 날짜와 알림을 달력에 넣습니다.</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>

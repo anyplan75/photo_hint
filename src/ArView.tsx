@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { askForArCamera, askForArOrientation, cameraErrorName, cameraStillHeld, currentArCameraAsk, holdArCamera } from './ar-camera';
+import { askForArOrientation } from './ar-camera';
 import { drawArSky } from './sight-draw';
 import { CAMERA_SENSORS, fieldOfView, viewFocalMm, type SightOptics } from './sightline';
 import { skyBodies, skyMarks } from './sky-scene';
+import { useCameraStream, useDeviceAim } from './use-device-aim';
 import { clockFromMinutes, dateFromSeoul, daysInMonth, formatSeoulClock, seoulDateString, seoulMinutes, seoulParts } from './time';
-
-type CameraPhase = 'needed' | 'asking' | 'live' | 'denied';
 
 /** 아이폰 카메라 위에 하늘을 겹칩니다. 카메라가 거절된 경우에만 어두운 하늘을 그립니다. */
 export function ArView({
@@ -27,15 +26,11 @@ export function ArView({
   const [headingOffset, setHeadingOffset] = useState(0);
   const [pitchOffset, setPitchOffset] = useState(0);
   const [panned, setPanned] = useState(false);
-  const [cameraPhase, setCameraPhase] = useState<CameraPhase>(() => (currentArCameraAsk() ? 'asking' : 'needed'));
-  const [cameraError, setCameraError] = useState('');
-  const [cameraAsk, setCameraAsk] = useState(() => currentArCameraAsk()?.id ?? 0);
-  const [oriented, setOriented] = useState(false);
-  const [deviceHeading, setDeviceHeading] = useState<number | null>(null);
-  const [devicePitch, setDevicePitch] = useState<number | null>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const { phase: cameraPhase, error: cameraError, retry: retryCamera } = useCameraStream(videoRef);
+  const { heading: deviceHeading, pitch: devicePitch, oriented } = useDeviceAim();
   const drag = useRef<{ x: number; y: number; heading: number; pitch: number } | null>(null);
 
   const safeDate = /^\d{4}-\d{2}-\d{2}$/.test(dateStr) ? dateStr : seoulDateString(new Date());
@@ -49,62 +44,6 @@ export function ArView({
   const heading = normalize(liveHeading + headingOffset);
   const pitch = livePitch + pitchOffset;
   const parts = seoulParts(when);
-
-  useEffect(() => {
-    const ask = currentArCameraAsk();
-    if (!ask) return;
-    const release = holdArCamera(ask.id);
-    let stopped = false;
-    setCameraPhase('asking');
-    setCameraError('');
-    const stopIfUnused = (next: MediaStream) => {
-      if (cameraStillHeld(ask.id)) return;
-      next.getTracks().forEach((track) => track.stop());
-    };
-    ask.promise
-      .then((next) => {
-        const video = videoRef.current;
-        if (stopped || !video) {
-          stopIfUnused(next);
-          return;
-        }
-        video.srcObject = next;
-        video.muted = true;
-        video.playsInline = true;
-        video.setAttribute('playsinline', 'true');
-        video.setAttribute('webkit-playsinline', 'true');
-        void video.play().catch(() => undefined);
-        setCameraPhase('live');
-      })
-      .catch((error: unknown) => {
-        if (stopped) return;
-        setCameraError(cameraErrorName(error));
-        setCameraPhase('denied');
-      });
-    return () => {
-      stopped = true;
-      release();
-      const video = videoRef.current;
-      const stream = video?.srcObject;
-      if (video && stream instanceof MediaStream && !cameraStillHeld(ask.id)) {
-        stream.getTracks().forEach((track) => track.stop());
-        video.srcObject = null;
-      }
-    };
-  }, [cameraAsk]);
-
-  useEffect(() => {
-    const onOrientation = (event: DeviceOrientationEvent) => {
-      const compass = event as DeviceOrientationEvent & { webkitCompassHeading?: number };
-      const headingNow = typeof compass.webkitCompassHeading === 'number' ? compass.webkitCompassHeading : event.alpha === null ? null : (360 - event.alpha) % 360;
-      if (headingNow === null || event.beta === null) return;
-      setDeviceHeading(headingNow);
-      setDevicePitch(event.beta - 90);
-      setOriented(true);
-    };
-    window.addEventListener('deviceorientation', onOrientation);
-    return () => window.removeEventListener('deviceorientation', onOrientation);
-  }, []);
 
   useEffect(() => {
     const box = stageRef.current;
@@ -155,11 +94,6 @@ export function ArView({
     setHeadingOffset(0);
     setPitchOffset(0);
     setPanned(false);
-  }
-
-  function retryCamera() {
-    askForArOrientation();
-    setCameraAsk(askForArCamera().id);
   }
 
   const cameraDenied = cameraPhase === 'denied' || cameraPhase === 'needed';

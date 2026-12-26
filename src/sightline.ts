@@ -399,6 +399,10 @@ export interface SightOptics {
   sightAlt: number;
   elevationM: number;
   skyline: SkylineColumn[];
+  /** 지형 단면에서 능선이 작가→피사체 시선을 가리는지입니다. 지형을 못 읽으면 null입니다. */
+  blocked: boolean | null;
+  /** sightAlt를 지형 높이로 구했는지입니다. false면 지형을 못 읽어 평지로 본 값입니다. */
+  altitudeFromTerrain: boolean;
 }
 
 /** 24mm 화면을 가로지르는 고도 표본입니다. 작가 위치는 거리 0입니다. */

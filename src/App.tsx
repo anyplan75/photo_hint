@@ -5,6 +5,9 @@ import { loadFieldPrefs, writeFieldPrefs, type FieldPrefs } from './field-prefs'
 import { AiStatus } from './AiStatus';
 import { askForArCamera, askForArOrientation } from './ar-camera';
 import { ArView } from './ArView';
+import { canAimCamera } from './device-kind';
+import { rememberGps } from './when-location';
+import { WhenPanel, type WhenMode } from './WhenPanel';
 import { PhoneSim } from './PhoneSim';
 import { GuidePanel } from './GuidePanel';
 import { PublicNotes } from './PublicNotes';
@@ -84,6 +87,8 @@ export function App() {
   const [fly, setFly] = useState<{ lat: number; lng: number; token: number } | null>(null);
   /** GPS로 받은 현재 위치. 검색·저장 지역과 별도로 지도에 항상 표시합니다. */
   const [myLocation, setMyLocation] = useState<{ lat: number; lng: number } | null>(null);
+  const [whenMode, setWhenMode] = useState<WhenMode | null>(null);
+  const [cameraAim] = useState(() => canAimCamera());
   const [guideOpen, setGuideOpen] = useState(false);
   const [mapView, setMapView] = useState<SelectionView | null>(null);
   const [selectRequest, setSelectRequest] = useState<{ kind: 'spot'; osm: string } | { kind: 'point'; id: string } | null>(null);
@@ -610,6 +615,9 @@ export function App() {
   const weeklyShown = sceneOverride ?? pick.scene;
   const listTitle = useMyLocation ? '내 주변' : regionTitle;
   const phone = usePhoneLayout();
+  useEffect(() => {
+    if (myLocation) rememberGps(myLocation.lat, myLocation.lng);
+  }, [myLocation]);
   const shown: Tab = !phone && tab === 'ar' ? 'map' : tab;
   const simOn = phone && simRun && photographer !== null && subjectPlace !== null;
   useEffect(() => {
@@ -689,6 +697,20 @@ export function App() {
                 focals={optics?.frames}
                 phone={phone}
               />
+              {cameraAim ? (
+                <button
+                  type="button"
+                  className="when-fab"
+                  data-when-open="camera"
+                  onClick={() => {
+                    askForArCamera();
+                    askForArOrientation();
+                    setWhenMode('camera');
+                  }}
+                >
+                  언제야
+                </button>
+              ) : null}
             </div>
             <div className="field-list">
               <SightlineTool
@@ -698,6 +720,7 @@ export function App() {
                 phone={phone}
                 running={simOn}
                 onRun={() => setSimRun(true)}
+                onWhen={() => setWhenMode('map')}
                 frameHost={frameHost}
                 onPhotographer={setPhotographer}
                 onSubject={setSubjectPlace}
@@ -886,6 +909,14 @@ export function App() {
           <SettingsScreen session={session} preferScenes={prefs.preferScenes} onToggleScene={toggleScene} status={status} />
         )}
       </div>
+      {whenMode ? (
+        <WhenPanel
+          mode={whenMode}
+          mapInput={photographer && subjectPlace ? { photographer, subject: subjectPlace, optics } : null}
+          mapCenter={readMapCenter.current?.() ?? center}
+          onClose={() => setWhenMode(null)}
+        />
+      ) : null}
       <nav className="tabbar" aria-label="화면 이동">
         <Nav tab={shown} onTab={setTab} includeAr={phone} />
       </nav>

@@ -56,6 +56,7 @@ export function SightlineTool({
   phone = false,
   running = false,
   onRun,
+  onWhen,
   frameHost = null,
 }: {
   photographer: SightPlace | null;
@@ -77,6 +78,8 @@ export function SightlineTool({
   phone?: boolean;
   running?: boolean;
   onRun?: () => void;
+  /** 작가·피사체가 모두 있을 때만 「언제야」 버튼을 보입니다. */
+  onWhen?: () => void;
   frameHost?: HTMLElement | null;
 }) {
   const [kind, setKind] = useState<'person' | 'object'>('person');
@@ -326,6 +329,8 @@ export function SightlineTool({
     profile?.bearing.toFixed(2) ?? '',
     sightAlt.toFixed(2),
     (profile?.cameraAbs ?? 0).toFixed(1),
+    String(profile?.blocked ?? ''),
+    String(feetAlt !== null),
     skyline.map((column) => `${column.offsetDeg.toFixed(2)}:${column.altitude === null ? '' : column.altitude.toFixed(2)}`).join('|'),
   ].join('~');
   useEffect(() => {
@@ -336,6 +341,8 @@ export function SightlineTool({
       sightAlt,
       elevationM: profile?.cameraAbs === null || profile?.cameraAbs === undefined ? 0 : Math.max(0, profile.cameraAbs - cameraM),
       skyline,
+      blocked: profile?.blocked ?? null,
+      altitudeFromTerrain: Boolean(profile && profile.cameraAbs !== null && profile.subjectGround !== null) || feetAlt !== null,
     });
   }, [opticsKey]);
   useEffect(() => {
@@ -492,6 +499,11 @@ export function SightlineTool({
             </option>
           ))}
         </select>
+        {photographer && subject && onWhen ? (
+          <button type="button" className="field-btn good when-open" data-when-open="map" onClick={onWhen}>
+            언제야 · 이 구도에 해·달이 오는 날
+          </button>
+        ) : null}
       </div>
 
       <article className="inspector-card" data-card="camera">

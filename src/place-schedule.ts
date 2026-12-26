@@ -6,11 +6,11 @@ import { getDaySky, moonPhaseName, skyPosition } from './sky';
 import { showersOn } from './sky-scene';
 import { pointFromBearing } from './sightline';
 import { readTerrain } from './terrain-dem';
+import { downloadTextFile, escapeIcs, icsLocal, icsStamp, sanitizeFile } from './ics';
 import {
   formatClock,
   formatSeoulClock,
   seoulDateString,
-  seoulParts,
 } from './time';
 import type { ShootPoint } from './shoot-points';
 
@@ -497,16 +497,7 @@ export function googleCalendarUrl(schedule: PlaceScheduleResult, slot: ScheduleS
 
 /** 브라우저에서 .ics를 받아 캘린더 앱이 열리게 합니다. */
 export function downloadIcs(schedule: PlaceScheduleResult): void {
-  const blob = new Blob([buildIcs(schedule)], { type: 'text/calendar;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = `${sanitizeFile(schedule.placeName)}-촬영일정.ics`;
-  anchor.rel = 'noopener';
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  URL.revokeObjectURL(url);
+  downloadTextFile(buildIcs(schedule), `${sanitizeFile(schedule.placeName)}-촬영일정.ics`);
 }
 
 export function rememberSchedule(schedule: PlaceScheduleResult): void {
@@ -550,25 +541,4 @@ export function loadSchedule(pointId: string): PlaceScheduleResult | null {
 
 export function formatSlotWhen(slot: ScheduleSlot): string {
   return `${formatSeoulClock(slot.start)}–${formatClock(slot.end)}`;
-}
-
-function icsLocal(date: Date): string {
-  const parts = seoulParts(date);
-  return `${parts.year}${pad(parts.month)}${pad(parts.day)}T${pad(parts.hour)}${pad(parts.minute)}00`;
-}
-
-function icsStamp(date: Date): string {
-  return date.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
-}
-
-function escapeIcs(value: string): string {
-  return value.replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/,/g, '\\,').replace(/;/g, '\\;');
-}
-
-function sanitizeFile(value: string): string {
-  return value.replace(/[^\w가-힣-]+/g, '_').slice(0, 40) || 'place';
-}
-
-function pad(value: number): string {
-  return String(value).padStart(2, '0');
 }
