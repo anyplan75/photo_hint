@@ -25,11 +25,14 @@ export function WhenPanel({
   mode,
   mapInput,
   mapCenter,
+  optics,
   onClose,
 }: {
   mode: WhenMode;
   mapInput: WhenMapInput | null;
   mapCenter: { lat: number; lng: number };
+  /** 지도에서 고른 센서·초점거리입니다. 카메라 화각 테두리가 AR 화면과 같은 값을 씁니다. */
+  optics: SightOptics | null;
   onClose: () => void;
 }) {
   const [body, setBody] = useState<WhenBody | null>(null);
@@ -193,7 +196,7 @@ export function WhenPanel({
             <dd>{shot.altitude.toFixed(1)}°</dd>
             <dt>화각</dt>
             <dd>
-              {shot.zoom}× · 약 {Math.round(shot.focalMm)}mm 환산 · 가로 {shot.hFovDeg.toFixed(0)}° × 세로 {shot.vFovDeg.toFixed(0)}° (추정)
+              {shot.sensorName} {shot.lensMm}mm{shot.focalMm === shot.lensMm ? '' : ` (환산 ${Math.round(shot.focalMm)}mm)`} · 가로 {shot.hFovDeg.toFixed(1)}° × 세로 {shot.vFovDeg.toFixed(1)}°
             </dd>
           </dl>
           {photoNote ? <p className="sight-meta quiet-note">{photoNote}</p> : null}
@@ -288,7 +291,7 @@ export function WhenPanel({
     const found = search.phase === 'done' ? search.result.candidates.length : null;
     return (
       <div className="when-sheet when-sheet-camera" data-when="camera" data-when-review={shot ? (folded ? 'folded' : 'open') : undefined}>
-        <WhenCamera picker={picker} ready={ready} busy={false} onShoot={(next) => void onShoot(next)} onClose={onClose} />
+        <WhenCamera picker={picker} optics={optics} ready={ready} busy={false} onShoot={(next) => void onShoot(next)} onClose={onClose} />
         {shot ? (
           <div className="when-review" data-when-search={search.phase}>
             {content}
