@@ -61,8 +61,40 @@ export function useCameraStream(videoRef: RefObject<HTMLVideoElement | null>) {
 }
 
 /**
- * 기기가 향한 방위(북 0°)와 기울기(수평 0°)입니다. 세로로 든 화면 기준입니다.
+ * 뒷면 카메라가 보는 쪽의 고도각(수평 0°, 위 +)입니다.
+ * 기기 방향 값(beta·gamma)으로 카메라 축을 직접 구해서, 세로·가로 어느 쪽으로 들어도 같은 식이 맞습니다.
+ */
+export function cameraPitch(beta: number, gamma: number): number {
+  const up = -Math.cos(toRad(beta)) * Math.cos(toRad(gamma));
+  return toDeg(Math.asin(Math.min(1, Math.max(-1, up))));
+}
+
+/**
+ * 절대 방향(alpha: 북 기준)일 때 뒷면 카메라가 보는 방위(북 0°, 시계 방향)입니다.
+ * 카메라가 거의 하늘·땅을 똑바로 보면 방위가 정해지지 않아 null을 돌려줍니다.
+ */
+export function cameraHeading(alpha: number, beta: number, gamma: number): number | null {
+  const a = toRad(alpha);
+  const b = toRad(beta);
+  const g = toRad(gamma);
+  const east = -Math.sin(g) * Math.cos(a) - Math.sin(b) * Math.cos(g) * Math.sin(a);
+  const north = -Math.sin(g) * Math.sin(a) + Math.sin(b) * Math.cos(g) * Math.cos(a);
+  if (Math.hypot(east, north) < 0.05) return null;
+  return (toDeg(Math.atan2(east, north)) + 360) % 360;
+}
+
+function toRad(degrees: number): number {
+  return (degrees * Math.PI) / 180;
+}
+
+function toDeg(radians: number): number {
+  return (radians * 180) / Math.PI;
+}
+
+/**
+ * 기기가 향한 방위(북 0°)와 기울기(수평 0°)입니다. 세로·가로 화면 모두 뒷면 카메라 축 기준입니다.
  * 아이폰은 나침반 값(webkitCompassHeading), 안드로이드는 절대 방향 이벤트(deviceorientationabsolute)를 씁니다.
+ * 아이폰 나침반 값은 기기가 준 그대로 써서, 가로로 들었을 때의 방위는 현장에서 한 번 맞춰 봐야 합니다.
  */
 export function useDeviceAim() {
   const [heading, setHeading] = useState<number | null>(null);
@@ -78,11 +110,13 @@ export function useDeviceAim() {
       } else if (event.alpha !== null) {
         if (fromAbsolute || event.absolute) absoluteSeen = true;
         else if (absoluteSeen) return;
-        setHeading((360 - event.alpha) % 360);
+        const alpha = event.alpha;
+        const next = cameraHeading(alpha, event.beta, event.gamma ?? 0);
+        setHeading((current) => next ?? current ?? (360 - alpha) % 360);
       } else {
         return;
       }
-      setPitch(event.beta - 90);
+      setPitch(cameraPitch(event.beta, event.gamma ?? 0));
     };
     const onRelative = (event: DeviceOrientationEvent) => apply(event, false);
     const onAbsolute = (event: Event) => apply(event as DeviceOrientationEvent, true);

@@ -50,28 +50,43 @@ export function WhenCamera({
     return () => media.removeEventListener('change', apply);
   }, []);
 
+  const [view, setView] = useState<PreviewSize>({ stageW: 0, stageH: 0, videoW: 0, videoH: 0, streamZoom: 1 });
+
   useEffect(() => {
-    if (phase !== 'live') return;
-    const track = currentTrack(videoRef.current);
-    const settings = track?.getSettings() as (MediaTrackSettings & { zoom?: number }) | undefined;
-    if (settings?.zoom && settings.zoom > 0) setZoom(settings.zoom);
+    const stage = stageRef.current;
+    const video = videoRef.current;
+    if (!stage || !video) return;
+    const measure = () => {
+      const settings = currentTrack(video)?.getSettings() as (MediaTrackSettings & { zoom?: number }) | undefined;
+      setView({
+        stageW: stage.clientWidth,
+        stageH: stage.clientHeight,
+        videoW: video.videoWidth,
+        videoH: video.videoHeight,
+        streamZoom: settings?.zoom && settings.zoom > 0 ? settings.zoom : 1,
+      });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(stage);
+    video.addEventListener('loadedmetadata', measure);
+    video.addEventListener('resize', measure);
+    return () => {
+      observer.disconnect();
+      video.removeEventListener('loadedmetadata', measure);
+      video.removeEventListener('resize', measure);
+    };
   }, [phase]);
 
   const heading = normalize(aim.heading ?? manual.heading);
   const rawPitch = aim.pitch ?? manual.pitch;
   const altitude = Math.min(90, Math.max(0, rawPitch));
   const focalMm = MAIN_CAMERA_MM * zoom;
-  const hFovDeg = fieldOfView(focalMm, 24);
-  const vFovDeg = fieldOfView(focalMm, 36);
-
-  function changeZoom(next: number) {
-    setZoom(next);
-    const track = currentTrack(videoRef.current);
-    const caps = track?.getCapabilities?.() as (MediaTrackCapabilities & { zoom?: { min: number; max: number } }) | undefined;
-    if (track && caps?.zoom && next >= caps.zoom.min && next <= caps.zoom.max) {
-      void track.applyConstraints({ advanced: [{ zoom: next } as MediaTrackConstraintSet] }).catch(() => undefined);
-    }
-  }
+  // 센서 짧은 변(24mm)이 세로 화면에서는 가로, 가로 화면에서는 세로입니다.
+  const hFovDeg = fieldOfView(focalMm, landscape ? 36 : 24);
+  const vFovDeg = fieldOfView(focalMm, landscape ? 24 : 36);
+  const geometry = previewGeometry(view);
+  const frame = fovFrame(geometry, view, zoom);
 
   function shoot() {
     const photo = capturePhoto(videoRef.current, stageRef.current, phase === 'live');
@@ -91,7 +106,6 @@ export function WhenCamera({
   const notes = [
     phase === 'denied' || phase === 'needed' ? '카메라를 받지 못했습니다. 어두운 화면에서도 방향은 잴 수 있습니다.' : '',
     aim.oriented ? '' : '기기 방향을 받지 못했습니다. 화면을 끌어 방위·고도를 맞추세요.',
-    landscape ? '세로로 들고 찍으세요. 고도각은 세로 화면 기준입니다.' : '',
     rawPitch < 0 ? '수평선 아래를 보고 있어 고도각 0°로 계산합니다.' : '',
   ].filter(Boolean);
 
@@ -107,13 +121,12 @@ export function WhenCamera({
         }}
         onPointerMove={(event) => {
           const start = drag.current;
-          const box = stageRef.current;
-          if (!start || !box) return;
-          const dx = event.clientX - start.x;
-          const dy = event.clientY - start.y;
+          if (!start) return;
+          // 미리보기는 확대하지 않으므로, 끈 거리는 미리보기(1× 렌즈) 기준 각도로 바꿉니다.
+          const toDeg = (px: number) => (Math.atan(px / geometry.focalPx) * 180) / Math.PI;
           setManual({
-            heading: normalize(start.heading - (dx / Math.max(1, box.clientWidth)) * hFovDeg),
-            pitch: Math.min(90, Math.max(-10, start.pitch + (dy / Math.max(1, box.clientHeight)) * vFovDeg)),
+            heading: normalize(start.heading - toDeg(event.clientX - start.x)),
+            pitch: Math.min(90, Math.max(-10, start.pitch + toDeg(event.clientY - start.y))),
           });
         }}
         onPointerUp={() => {
@@ -121,6 +134,17 @@ export function WhenCamera({
         }}
       >
         <video ref={videoRef} muted playsInline autoPlay />
+        {frame.fits ? (
+          <div className="when-frame" data-when-frame={zoom} style={{ width: frame.width, height: frame.height }} aria-hidden="true">
+            <span>
+              {zoom}× · 약 {Math.round(focalMm)}mm
+            </span>
+          </div>
+        ) : (
+          <p className="when-frame-wide" data-when-frame={zoom}>
+            {zoom < view.streamZoom ? `${zoom}× 화각은 미리보기보다 넓습니다. 화면 밖까지 함께 찍힙니다.` : `${zoom}× 화각은 미리보기 화면 전체입니다.`}
+          </p>
+        )}
         <div className="when-reticle" aria-hidden="true">
           <span />
         </div>
@@ -135,15 +159,17 @@ export function WhenCamera({
           닫기
         </button>
       </div>
-      {notes.length > 0 ? <p className="ar-note">{notes.join(' ')}</p> : null}
+      {notes.length > 0 ? <p className="ar-note when-note">{notes.join(' ')}</p> : null}
       <div className="when-camera-controls">
-        {picker}
-        <div className="when-chips" role="group" aria-label="배율">
-          {ZOOM_CHOICES.map((value) => (
-            <button key={value} type="button" className={zoom === value ? 'on' : ''} aria-pressed={zoom === value} onClick={() => changeZoom(value)}>
-              {value}×
-            </button>
-          ))}
+        <div className="when-camera-tools">
+          {picker}
+          <div className="when-chips when-zoom" role="group" aria-label="화각 테두리(렌즈 배율)">
+            {ZOOM_CHOICES.map((value) => (
+              <button key={value} type="button" className={zoom === value ? 'on' : ''} aria-pressed={zoom === value} onClick={() => setZoom(value)}>
+                {value}×
+              </button>
+            ))}
+          </div>
         </div>
         <div className="when-shoot-row">
           {phase === 'denied' || phase === 'needed' ? (
@@ -163,6 +189,35 @@ export function WhenCamera({
       </div>
     </section>
   );
+}
+
+/**
+ * 폰 카메라는 4:3 센서의 대각선을 35mm 필름 대각선(43.3mm)에 맞춰 「26mm」라고 부릅니다.
+ * 그래서 1× 영상의 긴 변은 35mm 환산 34.6mm 폭에 해당합니다(16:9 영상도 긴 변은 같음).
+ */
+const PREVIEW_LONG_MM = 34.6;
+
+type PreviewSize = { stageW: number; stageH: number; videoW: number; videoH: number; streamZoom: number };
+
+/** 화면에 보이는 미리보기에서 렌즈 초점거리를 픽셀로 잰 값입니다(object-fit: cover로 잘린 크기 기준). */
+function previewGeometry(view: PreviewSize): { focalPx: number; longPx: number } {
+  const portrait = view.stageH > view.stageW;
+  const videoW = view.videoW || (portrait ? 720 : 1280);
+  const videoH = view.videoH || (portrait ? 1280 : 720);
+  const scale = Math.max(view.stageW / videoW, view.stageH / videoH) || 1;
+  const longPx = Math.max(videoW, videoH) * scale;
+  return { longPx, focalPx: Math.max(1, (longPx * MAIN_CAMERA_MM * view.streamZoom) / PREVIEW_LONG_MM) };
+}
+
+/** 고른 배율(35mm 환산 3:2 프레임)이 미리보기 위에서 차지하는 테두리 크기입니다. 긴 변은 화면의 긴 쪽을 따릅니다. */
+function fovFrame(geometry: { focalPx: number }, view: PreviewSize, zoom: number): { width: number; height: number; fits: boolean } {
+  const long = (36 * geometry.focalPx) / (MAIN_CAMERA_MM * zoom);
+  const short = (24 * geometry.focalPx) / (MAIN_CAMERA_MM * zoom);
+  const portrait = view.stageH > view.stageW;
+  const width = portrait ? short : long;
+  const height = portrait ? long : short;
+  const fits = zoom > view.streamZoom && (width < view.stageW || height < view.stageH);
+  return { width, height, fits };
 }
 
 function currentTrack(video: HTMLVideoElement | null): MediaStreamTrack | null {

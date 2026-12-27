@@ -42,6 +42,8 @@ export function WhenPanel({
   const [photoNote, setPhotoNote] = useState('');
   const [search, setSearch] = useState<SearchState>({ phase: 'idle' });
   const [calendarNote, setCalendarNote] = useState<Record<number, string>>({});
+  /** 가로 화면에서 결과 패널을 접어 카메라를 다 보이게 할지입니다. 세로 화면에서는 쓰지 않습니다. */
+  const [folded, setFolded] = useState(false);
   const terrainAlt = mapInput?.optics?.altitudeFromTerrain ? clampAlt(mapInput.optics.sightAlt) : null;
   const [mapAlt, setMapAlt] = useState(() => terrainAlt ?? 0);
   const [mapAltLive, setMapAltLive] = useState(mapAlt);
@@ -108,6 +110,7 @@ export function WhenPanel({
 
   async function onShoot(next: WhenCameraShot) {
     setShot(next);
+    setFolded(false);
     setLocation(await locateForWhen(mapCenter));
     setPhotoNote(await savePhoto(next.photo));
   }
@@ -155,26 +158,25 @@ export function WhenPanel({
     />
   );
 
-  if (mode === 'camera' && !shot) {
-    return (
-      <div className="when-sheet when-sheet-camera" data-when="camera">
-        <WhenCamera picker={picker} ready={ready} busy={false} onShoot={(next) => void onShoot(next)} onClose={onClose} />
-      </div>
-    );
-  }
-
   const mapSummary = mode === 'map' && mapInput ? summarizeMap(mapInput) : null;
 
-  return (
-    <div className="when-sheet" data-when={mode} data-when-search={search.phase}>
+  const content = (
+    <>
       <header className="when-head">
         <div>
           <p className="when-kicker">{mode === 'camera' ? '언제야 · 현장 카메라' : '언제야 · 지도 구도'}</p>
           <h2>언제 {body ? withSubject(targetLabel) : '해·달이'} 이 자리에 올까요?</h2>
         </div>
-        <button type="button" className="map-info-close" onClick={onClose}>
-          닫기
-        </button>
+        <div className="when-head-actions">
+          {mode === 'camera' ? (
+            <button type="button" className="map-info-close when-fold" data-when-fold onClick={() => setFolded(true)}>
+              접기
+            </button>
+          ) : null}
+          <button type="button" className="map-info-close" onClick={onClose}>
+            닫기
+          </button>
+        </div>
       </header>
 
       {mode === 'camera' && shot ? (
@@ -279,6 +281,31 @@ export function WhenPanel({
             : null
         }
       />
+    </>
+  );
+
+  if (mode === 'camera') {
+    const found = search.phase === 'done' ? search.result.candidates.length : null;
+    return (
+      <div className="when-sheet when-sheet-camera" data-when="camera" data-when-review={shot ? (folded ? 'folded' : 'open') : undefined}>
+        <WhenCamera picker={picker} ready={ready} busy={false} onShoot={(next) => void onShoot(next)} onClose={onClose} />
+        {shot ? (
+          <div className="when-review" data-when-search={search.phase}>
+            {content}
+          </div>
+        ) : null}
+        {shot && folded ? (
+          <button type="button" className="when-review-open" data-when-unfold onClick={() => setFolded(false)}>
+            {found === null ? '결과 보기' : found === 0 ? '결과 보기 · 후보 없음' : `후보 ${found}개 보기`}
+          </button>
+        ) : null}
+      </div>
+    );
+  }
+
+  return (
+    <div className="when-sheet" data-when={mode} data-when-search={search.phase}>
+      {content}
     </div>
   );
 }
