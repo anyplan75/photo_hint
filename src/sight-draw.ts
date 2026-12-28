@@ -793,6 +793,8 @@ export function drawArSky(
     aimAlt: number;
     skyline: SkylineColumn[] | null;
     showVideo: boolean;
+    /** 이 초점거리 테두리만 굵게 그립니다(「언제야」 카메라에서 고른 렌즈). */
+    selectedMm?: number | null;
   },
 ): void {
   if (!args.showVideo) {
@@ -889,8 +891,11 @@ export function drawArSky(
     const y = Math.min(top.y, bottom.y);
     const frameW = Math.abs(right.x - left.x);
     const frameH = Math.abs(bottom.y - top.y);
+    const selected = args.selectedMm === mm;
+    ctx.lineWidth = selected ? 3 : 1;
+    ctx.font = selected ? '800 13px "Noto Sans KR", sans-serif' : '12px "Noto Sans KR", sans-serif';
     ctx.strokeRect(x + 0.5, y + 0.5, Math.max(1, frameW - 1), Math.max(1, frameH - 1));
-    if (x > -20 && y > 4 && x < width - 24 && y < height - 8) ctx.fillText(String(mm), x + 6, y + 14);
+    if (x > -20 && y > 4 && x < width - 24 && y < height - 8) ctx.fillText(selected ? `${mm}mm` : String(mm), x + 6, y + 14);
   }
   ctx.restore();
 }

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { SearchMoonPhase } from 'astronomy-engine';
 import { alarmTrigger, buildIcsCalendar } from '../src/ics';
 import { skyPosition } from '../src/sky';
+import { cameraHeading, cameraPitch } from '../src/use-device-aim';
 import { whenCalendarEvent, whenIcs } from '../src/when-calendar';
 import { MOON_SHAPES, azimuthDelta, findWhen, moonMatchesShape, moonShape } from '../src/when-search';
 import { whenTips } from '../src/when-tips';
@@ -95,5 +96,20 @@ const nightMoon = whenTips({
   focalMm: 26,
 });
 assert.ok(nightMoon.setup[0].includes('삼각대가 필요'), 'night moon needs tripod');
+
+// 카메라 조준: 세로·가로 어느 쪽으로 들어도 뒷면 카메라 축의 고도각·방위가 맞아야 합니다.
+const near = (value: number | null, want: number, label: string) => assert.ok(value !== null && Math.abs(value - want) < 1e-6, `${label}: ${value}`);
+near(cameraPitch(90, 0), 0, 'portrait level');
+near(cameraPitch(120, 0), 30, 'portrait up 30');
+near(cameraPitch(60, 0), -30, 'portrait down 30');
+near(cameraPitch(90, 25), 0, 'portrait roll keeps level');
+near(cameraPitch(0, 90), 0, 'landscape level');
+near(cameraPitch(0, -90), 0, 'landscape other side level');
+near(cameraPitch(180, 70), 20, 'landscape up 20');
+near(cameraPitch(0, 70), -20, 'landscape down 20');
+near(cameraHeading(30, 90, 0), 330, 'portrait heading = 360 - alpha');
+near(cameraHeading(0, 0, 90), 270, 'landscape right-side-down faces west');
+near(cameraHeading(0, 0, -90), 90, 'landscape left-side-down faces east');
+assert.equal(cameraHeading(0, 180, 0), null, 'straight up has no heading');
 
 console.log(`when checks passed · sun first ${first.peak.toISOString()} · 1yr empty scan ${never.tookMs}ms · 2yr moon scan ${neverTwo.tookMs}ms`);

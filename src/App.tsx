@@ -914,6 +914,7 @@ export function App() {
           mode={whenMode}
           mapInput={photographer && subjectPlace ? { photographer, subject: subjectPlace, optics } : null}
           mapCenter={readMapCenter.current?.() ?? center}
+          optics={optics}
           onClose={() => setWhenMode(null)}
         />
       ) : null}
